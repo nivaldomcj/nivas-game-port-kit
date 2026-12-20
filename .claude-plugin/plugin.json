@@ -1,0 +1,7 @@
+{
+  "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
+  "name": "ngpk",
+  "description": "A method for porting games from their original binaries: porting functions with REA, checking the feel against the original, testing the simulation bit for bit on every platform, SDL3 GPU shaders, and the commit, verification, debugging and test-first routines.",
+  "author": { "name": "Nivaldo" },
+  "skills": ["./skills/"]
+}

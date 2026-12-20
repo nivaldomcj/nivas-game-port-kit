@@ -1,0 +1,55 @@
+# Game port kit
+
+Skills for porting games from their original binaries. It is a Claude Code plugin, `ngpk`, and its own marketplace, `nivas-game-port-kit`, so that every project uses one copy.
+
+| Skill | For |
+| --- | --- |
+| `port-function` | porting one function of the original: decompile it with REA, rewrite it, test it |
+| `feel-check` | comparing how the port plays with the original, on a measured feel list |
+| `simulation-tests` | whole played games, fingerprints, the same bits on every platform, references from the original's code in an emulator |
+| `gpu-shaders` | shaders and pipelines with SDL3's GPU API |
+| `git-commit` | Conventional Commits on a task branch, when the user says |
+| `verification-before-completion` | no claim of done without fresh evidence |
+| `systematic-debugging` | the root cause before any fix |
+| `tdd` | test-first work outside porting |
+
+## Install
+
+Once on a computer, in Claude Code:
+
+```text
+/plugin marketplace add nivaldomcj/nivas-game-port-kit
+/plugin install ngpk@nivas-game-port-kit
+```
+
+The skills then work in every project, by their descriptions or as `/ngpk:<skill>`. New versions come with `/plugin marketplace update nivas-game-port-kit`, or by themselves once automatic updates are on for this marketplace (`/plugin`, Marketplaces).
+
+A project can name the plugin in its `.claude/settings.json`, so that a new clone knows it after the folder is trusted (it still installs it once):
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "nivas-game-port-kit": {
+      "source": { "source": "github", "repo": "nivaldomcj/nivas-game-port-kit" }
+    }
+  },
+  "enabledPlugins": { "ngpk@nivas-game-port-kit": true }
+}
+```
+
+Other agents (Codex, Kimi) don't read Claude Code's plugins: they read the `SKILL.md` files here, where `AGENTS.md` points them.
+
+## What a project provides
+
+The skills hold the method; each project's own facts are in its notes. Its `AGENTS.md` says where they are; in the ports, the section "For the shared skills" of `docs/dev.md`, with one part for each skill:
+
+- **All:** the full check and the quick one before a commit, the board and how a task line reads, the build folders and test programs.
+- **port-function:** the original program and where the player's copy is unpacked, the git-ignored folder for analysis, where each kind of code goes, the comment that names an address, the docs for lasting facts about the original.
+- **feel-check:** where the feel list is, with its methods and tolerances, and the command that measures the port.
+- **simulation-tests:** the game, fingerprint, runner and script classes, the recorded game, the script that compares builds, the local references from the original and the tools that make them.
+- **gpu-shaders:** the shader folder, the compile script, how to look at a picture and through Vulkan, the game's axes, its own lessons.
+- **tdd and systematic-debugging:** the test framework and where a new test file is listed, the sanitizer build, the program's logging.
+
+## Licenses
+
+`git-commit`, `verification-before-completion`, `systematic-debugging` and `tdd` are adapted from other projects (GitHub's `awesome-copilot`, `obra/superpowers`, `mattpocock/skills`); each folder keeps its MIT `LICENSE`. The rest is Nivaldo's.

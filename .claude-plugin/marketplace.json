@@ -1,0 +1,14 @@
+{
+  "name": "nivas-game-port-kit",
+  "description": "Skills for porting games from their original binaries.",
+  "owner": {
+    "name": "Nivaldo"
+  },
+  "plugins": [
+    {
+      "name": "ngpk",
+      "source": "./",
+      "description": "Skills for porting games from their original binaries."
+    }
+  ]
+}
