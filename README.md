@@ -4,6 +4,7 @@ Skills for porting games from their original binaries. It is a Claude Code plugi
 
 | Skill | For |
 | --- | --- |
+| `workon` | one task of the board, from its number to a change built, tested, checked and reviewed: split into steps first, or only split with `--split` |
 | `port-function` | porting one function of the original: decompile it with REA, rewrite it, test it |
 | `feel-check` | comparing how the port plays with the original, on a measured feel list |
 | `simulation-tests` | whole played games, fingerprints, the same bits on every platform, references from the original's code in an emulator |
@@ -45,6 +46,7 @@ Other agents (Codex, Kimi) don't read Claude Code's plugins: they read the `SKIL
 The skills hold the method; each project's own facts are in its notes. Its `AGENTS.md` says where they are; in the ports, the section "For the shared skills" of `docs/dev.md`, with one part for each skill:
 
 - **All:** the full check and the quick one before a commit, the board and how a task line reads, the build folders and test programs.
+- **workon:** the definition of done, the task branches and the board's form (in the ports, `AGENTS.md`, "Work"), and the local notes that say which machines may be used.
 - **port-function:** the original program and where the player's copy is unpacked, the git-ignored folder for analysis, where each kind of code goes, the comment that names an address, the docs for lasting facts about the original.
 - **feel-check:** where the feel list is, with its methods and tolerances, and the command that measures the port.
 - **simulation-tests:** the game, fingerprint, runner and script classes, the recorded game, the script that compares builds, the local references from the original and the tools that make them.
