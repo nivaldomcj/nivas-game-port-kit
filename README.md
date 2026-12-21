@@ -9,6 +9,7 @@ Skills for porting games from their original binaries. It is a Claude Code plugi
 | `simulation-tests` | whole played games, fingerprints, the same bits on every platform, references from the original's code in an emulator |
 | `gpu-shaders` | shaders and pipelines with SDL3's GPU API |
 | `git-commit` | Conventional Commits on a task branch, when the user says |
+| `review` | a change reviewed by Codex, Kimi and a Claude sub-agent at once, each finding verified against the code and the original |
 | `verification-before-completion` | no claim of done without fresh evidence |
 | `systematic-debugging` | the root cause before any fix |
 | `tdd` | test-first work outside porting |

@@ -43,4 +43,4 @@ Ask: "What's the public interface, and which seams should we test?" Give each pr
 
 - **Red before green.** Write the failing test first, see it fail, then write only enough code to pass it. Don't anticipate future tests or add speculative features.
 - **One slice at a time.** One seam, one test, one minimal implementation per cycle.
-- **Refactor while green.** Clean up after a slice passes, with the tests still passing. The agent review runs once per task, not per cycle.
+- **Refactor while green.** Clean up after a slice passes, with the tests still passing. The agent review (the `review` skill) runs once per task, not per cycle.
