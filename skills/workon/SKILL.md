@@ -49,7 +49,7 @@ A task without steps on the board is split before any code, even when it looks s
 
 ## Work
 
-1. **Branch.** From an up-to-date `main` (`git fetch`; `main` the same as `origin/main`) with a clean tree, on the branch `AGENTS.md` names (in the ports `task/<number>-<slug>`). A task already under way continues on its own branch.
+1. **Branch.** From `main` with a clean tree, on the branch `AGENTS.md` names (in the ports `task/<number>-<slug>`). After `git fetch`, `main` must not be behind `origin/main`: if it is, fast-forward it (`git merge --ff-only origin/main`). Ahead is fine: it holds a merge the user hasn't asked to push yet, so branch from it and never push it yourself. If the two have parted, ask. A task already under way continues on its own branch.
 2. **One step at a time, in order.** For each one:
    - Follow the skill that fits:
      - porting a function of the original: `port-function`;
@@ -59,8 +59,8 @@ A task without steps on the board is split before any code, even when it looks s
      - the simulation's state, whole played games, fingerprints, the same bits on every platform: `simulation-tests`;
      - physics, input, AI, cameras or timing: `feel-check` once the change is in.
    - Prove the step with fresh output (`verification-before-completion`): run the tests it touches, and take the measurement with its numbers.
-   - Mark the step done on the board with the date and its result in a few lines: what changed, the numbers, and what was found that later steps need. A later session reads these lines first, so write what it will need, not a diary.
-   - When a step turns out wrong or bigger than thought, say so, change the steps on the board (a new number, or one marked dropped) and go on. Ask the user only when the change alters what the player gets.
+   - Mark the step done on its own line of the board (one line per step), adding the date and its result: what changed, the numbers, and what was found that later steps need. A later session reads these lines first, so write what it will need, not a diary.
+   - When a step turns out wrong or bigger than thought, say so, change the steps on the board (a new number, or one marked dropped) and go on. Ask the user when the change alters what the player gets. The stops in the other skills still hold, such as `systematic-debugging`'s after three failed fixes.
 3. **What only the user can do:** starting a machine, plugging in a screen, playing, accepting a license, deciding. Ask with everything else ready, so that the user's part is all that is missing. Meanwhile, do the steps that don't depend on it.
 4. **Other machines** are used only as the local notes allow: which ones, which folders, one step at a time where they say so. A fact in the notes that turns out wrong is corrected where it is written.
 5. **Lasting facts** go to the docs that `AGENTS.md` names: decisions to `docs/decisions.md`, facts about the original to its docs. Everything else goes on the board.
