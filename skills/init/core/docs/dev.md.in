@@ -1,0 +1,58 @@
+# Development
+
+## Your copy of the game
+
+Put your own copy of @TITLE@ into the folder `originals/`, which git ignores. `docs/original.md` names the files we know, with their SHA-256. What is unpacked from them goes into `extracted/`, what is found out about them into `analysis/`.
+
+## Setup
+
+You need [uv](https://docs.astral.sh/uv/). Then, once per clone:
+
+```sh
+scripts/setup.sh
+```
+
+It installs the pinned development tools into `.venv` (versions in `pyproject.toml` and `uv.lock`) and the git hook.
+
+## Checks
+
+`scripts/check.sh` runs every check; a task is done only when it passes. `scripts/check.sh --lint` runs only the game-file guard, the formatters and the linters, on every file. `scripts/check.sh --staged` does the same on the staged files only; the pre-commit hook runs it, so a commit with game material or badly formatted files is refused. It also refuses a staged file that has unstaged edits on top, so what was checked is what gets committed.
+
+## Build and run
+
+<!-- port:stack -->
+
+## For the shared skills
+
+The procedures that agents follow come from a shared skill kit, the repository `nivaldomcj/nivas-game-port-kit` (`AGENTS.md`, "Skills"). The kit holds the method; what follows is this project's part of it, for each skill. A part that says "not yet" is filled in when its phase comes.
+
+### All of them
+
+- The full check is `scripts/check.sh`, the quick one before a commit `scripts/check.sh --lint`.
+- The board is `TODO.md` (local): a task is one line with its ladder number, on its own branch `task/<number>-<slug>`.
+- The builds and the test programs: not yet.
+
+### port-function
+
+- The original is in `originals/` and unpacked in `extracted/`; which program we port: not yet (1.1). REA's and Ghidra's work stays in git-ignored `analysis/`.
+- An address is named in a comment: `// Original: 0x401000, save write`. Lasting facts about the original go to `docs/original.md` or `docs/formats.md`.
+
+### feel-check
+
+- The feel list: not yet (2.3).
+
+### simulation-tests
+
+- Not yet.
+
+### gpu-shaders
+
+- Not yet.
+
+### tdd and systematic-debugging
+
+- Not yet.
+
+### review
+
+- What a reviewer never reads is in `AGENTS.md`, "Never commit game material". Codex takes no prompt and follows that rule; Kimi's and the Claude sub-agent's briefs name the same.

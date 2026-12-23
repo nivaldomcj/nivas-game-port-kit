@@ -1,0 +1,59 @@
+cmake_minimum_required(VERSION 3.30)
+project(@NAME@ LANGUAGES C CXX)
+
+if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  message(FATAL_ERROR "@NAME@ builds with Clang only")
+endif()
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+# We have no C++ modules, and looking for them takes a tool of its own.
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+option(@SHORT_UPPER@_WERROR "Treat compiler warnings as errors" OFF)
+option(@SHORT_UPPER@_SANITIZE "Build with AddressSanitizer and UBSan" OFF)
+option(@SHORT_UPPER@_TESTS "Build the tests" ON)
+
+include(cmake/ProjectOptions.cmake)
+include(cmake/Dependencies.cmake)
+
+# The game itself: simulation, states and rules. It never sees SDL.
+add_library(@SHORT@_game STATIC
+  src/game/base/FixedTimestep.cpp
+)
+target_include_directories(@SHORT@_game PUBLIC src)
+target_link_libraries(@SHORT@_game PRIVATE @SHORT@_options)
+
+add_executable(@SHORT@
+  src/app/App.cpp
+  src/app/Main.cpp
+)
+set_target_properties(@SHORT@ PROPERTIES OUTPUT_NAME @NAME@)
+# SDL calls our functions (Main.cpp) instead of a main.
+target_compile_definitions(@SHORT@ PRIVATE SDL_MAIN_USE_CALLBACKS=1)
+target_link_libraries(@SHORT@
+  PRIVATE @SHORT@_game @SHORT@_options SDL3::SDL3
+)
+if(WIN32)
+  # A window of its own and no console beside it.
+  target_link_options(@SHORT@ PRIVATE -mwindows)
+endif()
+
+if(@SHORT_UPPER@_TESTS)
+  enable_testing()
+  # The simulation's tests, without SDL.
+  add_executable(@SHORT@_game_tests
+    tests/game/base/FixedTimestepTest.cpp
+  )
+  target_include_directories(@SHORT@_game_tests PRIVATE tests)
+  target_link_libraries(@SHORT@_game_tests
+    PRIVATE @SHORT@_game @SHORT@_options Catch2::Catch2WithMain
+  )
+  include(Catch)
+  # A program for another system is run by Wine or in a container instead.
+  if(NOT CMAKE_CROSSCOMPILING)
+    catch_discover_tests(@SHORT@_game_tests)
+  endif()
+endif()

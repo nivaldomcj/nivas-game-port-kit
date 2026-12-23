@@ -1,0 +1,55 @@
+// SDL owns the main loop and calls these four functions: at start, for each
+// event, for each frame and at the end. iOS needs this model; the desktops
+// use it too, so every platform runs the same way.
+#include "app/App.hpp"
+#include "app/Title.hpp"
+
+#include <SDL3/SDL_main.h>
+
+#include <exception>
+#include <memory>
+#include <string>
+
+using @SHORT@::app::App;
+
+namespace {
+
+  // Says why instead of closing silently (on a phone there is no log).
+  SDL_AppResult Fail(const std::string& what, const std::exception& error) {
+    const std::string message = what + ": " + error.what() + ".";
+    SDL_Log("%s", message.c_str());
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, @SHORT@::app::TITLE,
+                             message.c_str(), nullptr);
+    return SDL_APP_FAILURE;
+  }
+
+}  // namespace
+
+SDL_AppResult SDL_AppInit(void** appState, int /*argc*/, char* /*argv*/[]) {
+  // Linux finds the game's icon and its place in the dock by this name, which
+  // is also the Mac's and the phones'.
+  SDL_SetAppMetadata(@SHORT@::app::TITLE, "0.1", @SHORT@::app::IDENTIFIER);
+  try {
+    *appState = std::make_unique<App>().release();
+    return SDL_APP_CONTINUE;
+  } catch (const std::exception& error) {
+    return Fail("The game cannot start", error);
+  }
+}
+
+SDL_AppResult SDL_AppEvent(void* appState, SDL_Event* event) {
+  return static_cast<App*>(appState)->HandleEvent(*event);
+}
+
+SDL_AppResult SDL_AppIterate(void* appState) {
+  try {
+    return static_cast<App*>(appState)->Iterate();
+  } catch (const std::exception& error) {
+    return Fail("The game has to stop", error);
+  }
+}
+
+void SDL_AppQuit(void* appState, SDL_AppResult /*result*/) {
+  // Takes the App back from SDL; its destructor closes everything.
+  const std::unique_ptr<App> app(static_cast<App*>(appState));
+}

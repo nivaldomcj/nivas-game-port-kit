@@ -1,0 +1,44 @@
+#pragma once
+
+#include "game/base/FixedTimestep.hpp"
+
+#include <SDL3/SDL.h>
+
+#include <cstdint>
+#include <memory>
+
+namespace @SHORT@::app {
+
+  // The window and what is drawn in it. Nothing of the game is here yet: a
+  // color that changes shows that ticks and pictures run.
+  class App {
+  public:
+    App();
+
+    SDL_AppResult HandleEvent(const SDL_Event& event);
+    SDL_AppResult Iterate();
+
+  private:
+    // Starts SDL before the members after it, and ends it after them.
+    struct Sdl {
+      Sdl();
+      ~Sdl();
+      Sdl(const Sdl&) = delete;
+      Sdl& operator=(const Sdl&) = delete;
+      Sdl(Sdl&&) = delete;
+      Sdl& operator=(Sdl&&) = delete;
+    };
+    struct Destroy {
+      void operator()(SDL_Window* old) const;
+      void operator()(SDL_Renderer* old) const;
+    };
+
+    Sdl sdl;
+    std::unique_ptr<SDL_Window, Destroy> window;
+    std::unique_ptr<SDL_Renderer, Destroy> renderer;
+    game::FixedTimestep timestep;
+    std::uint64_t lastFrameNs = 0;
+    int ticks = 0;
+  };
+
+}  // namespace @SHORT@::app

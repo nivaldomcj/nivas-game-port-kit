@@ -1,0 +1,9 @@
+# Decisions
+
+One line per decision: date, decision, reason. Newest last.
+
+- @DATE@: No other port or reimplementation of the game is consulted; the references are the original program and its behaviour.
+- @DATE@: No copyrighted material in any repository, private included, from the first commit: no history clean-up later.
+- @DATE@: Close to the original with the same feel, not 1:1: different systems and processors make an exact copy pointless for a player.
+- @DATE@: Platforms in priority order: @PLATFORMS@.
+@LICENSE_DECISION@

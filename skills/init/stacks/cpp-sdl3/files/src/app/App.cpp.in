@@ -1,0 +1,88 @@
+#include "app/App.hpp"
+
+#include "app/Title.hpp"
+
+#include <chrono>
+#include <stdexcept>
+#include <string>
+
+namespace @SHORT@::app {
+
+  namespace {
+
+    // Until the original's own is known.
+    constexpr std::chrono::milliseconds TICK_LENGTH{33};
+    constexpr int MAX_TICKS_PER_FRAME = 5;
+    // What the picture is drawn for, whatever the window's size.
+    constexpr int WIDTH = 640;
+    constexpr int HEIGHT = 480;
+
+    void Check(bool worked, const char* what) {
+      if (!worked) {
+        throw std::runtime_error(std::string(what) + ": " + SDL_GetError());
+      }
+    }
+
+  }  // namespace
+
+  App::Sdl::Sdl() {
+    Check(SDL_Init(SDL_INIT_VIDEO), "SDL_Init");
+  }
+
+  App::Sdl::~Sdl() {
+    SDL_Quit();
+  }
+
+  void App::Destroy::operator()(SDL_Window* old) const {
+    SDL_DestroyWindow(old);
+  }
+
+  void App::Destroy::operator()(SDL_Renderer* old) const {
+    SDL_DestroyRenderer(old);
+  }
+
+  App::App() : timestep(TICK_LENGTH, MAX_TICKS_PER_FRAME) {
+    window.reset(
+        SDL_CreateWindow(TITLE, 2 * WIDTH, 2 * HEIGHT,
+                         SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY));
+    Check(window != nullptr, "SDL_CreateWindow");
+    renderer.reset(SDL_CreateRenderer(window.get(), nullptr));
+    Check(renderer != nullptr, "SDL_CreateRenderer");
+    // Without it the game only takes more power.
+    if (!SDL_SetRenderVSync(renderer.get(), 1)) {
+      SDL_Log("SDL_SetRenderVSync: %s", SDL_GetError());
+    }
+    Check(SDL_SetRenderLogicalPresentation(renderer.get(), WIDTH, HEIGHT,
+                                           SDL_LOGICAL_PRESENTATION_LETTERBOX),
+          "SDL_SetRenderLogicalPresentation");
+    lastFrameNs = SDL_GetTicksNS();
+  }
+
+  SDL_AppResult App::HandleEvent(const SDL_Event& event) {
+    if (event.type == SDL_EVENT_WINDOW_RESTORED) {
+      // The time it wasn't seen is not played.
+      timestep.Reset();
+      lastFrameNs = SDL_GetTicksNS();
+    }
+    return event.type == SDL_EVENT_QUIT ? SDL_APP_SUCCESS : SDL_APP_CONTINUE;
+  }
+
+  SDL_AppResult App::Iterate() {
+    const std::uint64_t now = SDL_GetTicksNS();
+    ticks += timestep.Advance(
+        std::chrono::nanoseconds{static_cast<std::int64_t>(now - lastFrameNs)});
+    lastFrameNs = now;
+
+    constexpr int STEPS = 128;
+    const auto blue = static_cast<std::uint8_t>(64 + ticks % STEPS);
+    Check(SDL_SetRenderDrawColor(renderer.get(), 0, 0, 0, SDL_ALPHA_OPAQUE),
+          "SDL_SetRenderDrawColor");
+    Check(SDL_RenderClear(renderer.get()), "SDL_RenderClear");
+    Check(SDL_SetRenderDrawColor(renderer.get(), 0, 0, blue, SDL_ALPHA_OPAQUE),
+          "SDL_SetRenderDrawColor");
+    Check(SDL_RenderFillRect(renderer.get(), nullptr), "SDL_RenderFillRect");
+    Check(SDL_RenderPresent(renderer.get()), "SDL_RenderPresent");
+    return SDL_APP_CONTINUE;
+  }
+
+}  // namespace @SHORT@::app

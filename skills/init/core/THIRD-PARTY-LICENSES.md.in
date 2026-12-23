@@ -1,0 +1,11 @@
+# Third-party licenses
+
+What this port follows and what it is built with, each with its authors and its license.
+
+## The game itself
+
+@TITLE@ isn't in this repository, and nothing here downloads it: the port reads the player's own copy. Our license gives no rights to it. Its own terms and copyright notices will stand here once they are read (docs/original.md).
+
+## In the game
+
+Nothing yet. Whatever the build comes to download goes here, with its version, its authors and its license, in full for what goes into the game.

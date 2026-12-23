@@ -4,6 +4,7 @@ Skills for porting games from their original binaries. It is a Claude Code plugi
 
 | Skill | For |
 | --- | --- |
+| `init` | a new port's repository: the guard before anything else, then the rules, the board with its phases, the checks and first docs; later, with `--stack`, the start of a program that builds |
 | `workon` | one task of the board, from its number to a change built, tested, checked and reviewed: split into steps first, or only split with `--split` |
 | `port-function` | porting one function of the original: decompile it with REA, rewrite it, test it |
 | `feel-check` | comparing how the port plays with the original, on a measured feel list |
@@ -40,6 +41,10 @@ A project can name the plugin in its `.claude/settings.json`, so that a new clon
 ```
 
 Other agents (Codex, Kimi) don't read Claude Code's plugins: they read the `SKILL.md` files here, where `AGENTS.md` points them.
+
+## A new port
+
+`/ngpk:init <folder>` sets up the repository of another game, and `/ngpk:init --stack` adds the start of a program once discovery has shown what it is best written with (so far C++20 with SDL3). Its templates come from a finished port. The ports that exist keep their own copies of them: a lesson that holds for every new port goes into the templates too. After a change to them, run `python3 -I skills/init/test_init.py`.
 
 ## What a project provides
 

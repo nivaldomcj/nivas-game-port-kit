@@ -1,0 +1,15 @@
+# @TITLE@ port
+
+A port of **@TITLE@** to @PLATFORMS@, written from scratch. It aims to play like the original, responsive and with the same feel; it is not a 1:1 copy.
+
+It is under way: there is nothing to play yet. This is a personal project, not affiliated with the game's authors.
+
+## No game files here
+
+This repository holds only our own code and notes. It contains no part of the original game: no executables, graphics, sounds, music, videos or data, and nothing extracted or converted from them. To build and play you need your own copy of the game.
+
+To work on the code, see [docs/dev.md](docs/dev.md).
+
+## License
+
+@LICENSE_README@ The game itself, its files and its name belong to their authors. [AUTHORS](AUTHORS) lists both, ours and the game's, and [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md) names what others made.

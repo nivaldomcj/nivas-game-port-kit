@@ -1,0 +1,23 @@
+# Game material: the player's own copy and everything made from it.
+# Never commit any of it (see AGENTS.md).
+originals/
+extracted/
+analysis/
+captures/
+*.rea-bundle.json
+
+# Local-only notes, machine settings and the progress board
+private/
+.vm/
+AGENTS.local.md
+CLAUDE.local.md
+TODO.md
+
+# Build output, caches and tools
+build/
+.cache/
+.venv/
+CMakeUserPresets.json
+
+# Host metadata
+.DS_Store

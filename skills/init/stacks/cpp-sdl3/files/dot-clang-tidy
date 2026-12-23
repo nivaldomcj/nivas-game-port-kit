@@ -1,0 +1,52 @@
+# clang-tidy 23, pinned in pyproject.toml. Off on purpose:
+# - magic numbers: ported code carries the original's constants;
+# - identifier length: short names (x, y, dt) are fine in game math;
+# - trailing return types: not the project's style;
+# - easily swappable parameters: flags every (x, y) or (min, max) pair;
+# - C-style varargs: SDL's logging (SDL_Log) is printf-style;
+# - math parentheses: game math is full of a + b * c, which reads fine.
+Checks: >
+  -*,
+  bugprone-*,
+  clang-analyzer-*,
+  cppcoreguidelines-*,
+  modernize-*,
+  performance-*,
+  readability-*,
+  -bugprone-easily-swappable-parameters,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -readability-magic-numbers,
+  -readability-identifier-length,
+  -modernize-use-trailing-return-type,
+  -cppcoreguidelines-pro-type-vararg,
+  -readability-math-missing-parentheses
+WarningsAsErrors: '*'
+HeaderFilterRegex: '.*/(src|tests)/.*'
+CheckOptions:
+  # Catch2's checks are macros full of branches; count only our own.
+  readability-function-cognitive-complexity.IgnoreMacros: true
+  # Uppercase only where it matters (L, not 1); 0.5f stays lowercase.
+  readability-uppercase-literal-suffix.NewSuffixes: 'L;LL;UL;ULL'
+  readability-identifier-naming.NamespaceCase: lower_case
+  readability-identifier-naming.ClassCase: CamelCase
+  readability-identifier-naming.StructCase: CamelCase
+  readability-identifier-naming.UnionCase: CamelCase
+  readability-identifier-naming.EnumCase: CamelCase
+  readability-identifier-naming.TypeAliasCase: CamelCase
+  readability-identifier-naming.TypedefCase: CamelCase
+  readability-identifier-naming.TemplateParameterCase: CamelCase
+  readability-identifier-naming.EnumConstantCase: UPPER_CASE
+  readability-identifier-naming.ScopedEnumConstantCase: UPPER_CASE
+  readability-identifier-naming.ConstexprVariableCase: UPPER_CASE
+  readability-identifier-naming.GlobalConstantCase: UPPER_CASE
+  readability-identifier-naming.StaticConstantCase: UPPER_CASE
+  readability-identifier-naming.ClassConstantCase: UPPER_CASE
+  readability-identifier-naming.MacroDefinitionCase: UPPER_CASE
+  readability-identifier-naming.FunctionCase: CamelCase
+  readability-identifier-naming.MethodCase: CamelCase
+  readability-identifier-naming.VariableCase: camelBack
+  readability-identifier-naming.LocalConstantCase: camelBack
+  readability-identifier-naming.ParameterCase: camelBack
+  readability-identifier-naming.MemberCase: camelBack
+  # SDL's application callbacks have names SDL chooses.
+  readability-identifier-naming.FunctionIgnoredRegexp: '^SDL_App[A-Z][A-Za-z]*$'

@@ -1,0 +1,4 @@
+# The same files on every system; only Windows' own scripts end their lines
+# in its way.
+* text=auto eol=lf
+*.cmd text eol=crlf

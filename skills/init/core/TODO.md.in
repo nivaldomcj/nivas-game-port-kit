@@ -1,0 +1,49 @@
+# @TITLE@ port: TODO
+
+The only board (AGENTS.md, Work). Now says where things stand; To do holds the open tasks, each with the notes earlier steps left for it; Open points holds questions waiting for a phase; Decisions what was settled; Done every finished step with its record. Steps keep their numbers for good.
+
+## Now
+
+- Set up on @DATE@ with `/ngpk:init`. Next: 1.1, when the user says.
+
+## To do
+
+### Phase 1: discovery, static (nothing of the original runs)
+
+Each task ends in facts written into `docs/original.md` or `docs/formats.md`, with how they were found.
+
+- [ ] 1.1 What the player's copy holds: unpack it into `extracted/`, list every file with its size and hash, and tell the game's own files from what a store or an installer added (wrappers, launchers, configuration). Which program do we port, and does a newer or older edition matter?
+- [ ] 1.2 The program's identity: compiler, date, size, how many functions, what it imports. The game's own terms, its authors and credits, for THIRD-PARTY-LICENSES.md and AUTHORS.
+- [ ] 1.3 Main loop and time: fixed ticks or the time between pictures, how fast, which clock, where the random numbers come from.
+- [ ] 1.4 The screens, and how it draws: which system and size, how much of the game depends on it, and whether pictures, sprites or models are drawn by its own code.
+- [ ] 1.5 File formats: the archives, pictures, tables and the save file. Which of them hold the game's rules?
+- [ ] 1.6 Sound, music and video: formats and codecs, and what plays them on every system we want. A video codec can be the largest unknown: look early.
+- [ ] 1.7 Text, fonts and languages: where the words are, and which language we port.
+- [ ] 1.8 Input: what the mouse, the keyboard and a gamepad do, and what that means on each platform (a game made for a mouse needs an answer for a gamepad and for touch).
+- [ ] 1.9 The rules: where they live, how large they are, and how a test can compare ours with the original's (its own code run in a CPU emulator, save files, recordings).
+- [ ] 1.10 A short report: what is known, what isn't, an effort estimate by phase. Then the user decides: how close to the original, the platforms and their order, and what the port is written with (`/ngpk:init --stack`).
+
+### Phase 2: the original running, and measured
+
+- [ ] 2.1 The original runs where it can be watched, and is played once from start to end of what we port first.
+- [ ] 2.2 The way to measure it, proven on one small rule: the reference and our first test that reads it.
+- [ ] 2.3 The feel list: what a player would notice first, measured, with a tolerance for each.
+
+### Phase 3: assets and a viewer
+
+### Phase 4: the game's core, without a window
+
+### Phase 5: first playable on @FIRST@
+
+@LATER@
+## Open points
+
+## Decisions (who, when)
+
+Those that last are in `docs/decisions.md`.
+
+## Done
+
+### Phase 0: setup
+
+- [x] 0.1 The repository's files, guard, checks and hook, with `/ngpk:init` (@DATE@).

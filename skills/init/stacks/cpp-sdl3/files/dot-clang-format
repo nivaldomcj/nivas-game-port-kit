@@ -1,0 +1,26 @@
+# Google's style (2 spaces, 80 columns, braces on the same line) with the
+# project's changes. clang-format 23, pinned in pyproject.toml.
+BasedOnStyle: Google
+Standard: c++20
+ColumnLimit: 80
+IndentWidth: 2
+NamespaceIndentation: All
+FixNamespaceComments: true
+InsertBraces: true
+InsertNewlineAtEOF: true
+AccessModifierOffset: -2
+DerivePointerAlignment: false
+PointerAlignment: Left
+AllowShortBlocksOnASingleLine: Never
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+# Includes in three groups: ours, third-party libraries, the standard library.
+IncludeBlocks: Regroup
+IncludeCategories:
+  - Regex: '^"'
+    Priority: 1
+  - Regex: '^<(SDL3|catch2)/'
+    Priority: 2
+  - Regex: '^<'
+    Priority: 3

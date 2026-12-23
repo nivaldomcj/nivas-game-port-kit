@@ -1,0 +1,37 @@
+#include "game/base/FixedTimestep.hpp"
+
+#include <cassert>
+
+namespace @SHORT@::game {
+
+  FixedTimestep::FixedTimestep(std::chrono::nanoseconds tickLength,
+                               int maxTicksPerFrame)
+      : tickLength(tickLength), maxTicksPerFrame(maxTicksPerFrame) {
+    assert(tickLength.count() > 0);
+    assert(maxTicksPerFrame >= 1);
+  }
+
+  int FixedTimestep::Advance(std::chrono::nanoseconds frameTime) {
+    // A clock that went backwards adds nothing.
+    if (frameTime.count() > 0) {
+      pending += frameTime;
+    }
+    const auto ticks = pending / tickLength;
+    if (ticks > maxTicksPerFrame) {
+      pending %= tickLength;
+      return maxTicksPerFrame;
+    }
+    pending -= ticks * tickLength;
+    return static_cast<int>(ticks);
+  }
+
+  float FixedTimestep::Fraction() const {
+    return static_cast<float>(pending.count()) /
+           static_cast<float>(tickLength.count());
+  }
+
+  void FixedTimestep::Reset() {
+    pending = std::chrono::nanoseconds{0};
+  }
+
+}  // namespace @SHORT@::game

@@ -1,0 +1,5 @@
+# Local notes: our machines
+
+Git-ignored, never committed or pushed: what concerns our own machines and their security. It completes `AGENTS.md`. A new clone or another git worktree doesn't have this file: copy it over (and `TODO.md`) before an agent works there.
+
+Nothing noted yet. What another port's file says about the same machines (the firewall and the folder it lets through, virtual machines, test devices) can be copied here, but only what is still true.

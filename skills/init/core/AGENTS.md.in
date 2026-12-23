@@ -1,0 +1,58 @@
+# @TITLE@ port: rules for agents
+
+A port of @TITLE@ to @PLATFORMS@, in that order of priority, written from scratch. The goal is a game that plays like the original, responsive and with the same feel. It is not a 1:1 copy; its numbers may differ from the original's, but the platforms should not drift apart from each other.
+
+Before any work, read `TODO.md` (local, never committed): progress, decisions and the next step. Read `AGENTS.local.md` too (local, never committed): notes about @OWNER@'s machines. An agent that reviews a diff reads neither ("Never commit game material"). Working for @OWNER@ in a clone or worktree that lacks them, ask for them before running anything; other clones don't need them. In a new clone, run `scripts/setup.sh` once (docs/dev.md).
+
+## Never commit game material
+
+The repository stays free of copyrighted material, also while it is private.
+
+- Never commit, push or upload the game's files or anything made from them: executables, DLLs, models, pictures, sounds, music, videos, save files, text or data tables taken from the game, decompiler output, recordings or traces of the original, screenshots of it.
+- They live in git-ignored folders: `originals/` (the player's copy), `extracted/`, `analysis/`, `captures/`, `private/`.
+- An agent that reviews a diff (the `review` skill: Codex, Kimi, a Claude sub-agent) reads neither `TODO.md` nor `AGENTS.local.md`, and opens nothing in those folders, in `build/` or in `.vm/`: what it reads may leave this computer.
+- The game reads what it needs from the player's own copy, at build or run time.
+- Constants we write while porting the logic (a price, a speed, a timer's length) may live in code.
+- `scripts/guard.sh` refuses such files, by folder, type and size. An exception is named there by its path, and needs the user's word.
+- Don't read or use other ports or reimplementations of the game. Our references are the original program and its behaviour.
+
+## Work
+
+- `TODO.md` is the only board. Steps carry ladder numbers (4.2, 4.2.1), one line each, never renumbered; a dropped step stays on the board marked "dropped" and its number is not reused.
+- A task is one board line: it fits one session and ends in one result that can be seen or tested. Before it starts, it is split into numbered steps under its line, the last of them its close (the `workon` skill).
+- The user names the next task (or says "next"). Never start one unasked.
+- A task is done when `scripts/check.sh` passes, the new behaviour has tests, the `review` skill (`/ngpk:review`) has reviewed the diff and its confirmed findings are fixed, or closed where the user decided so, `TODO.md` holds the result and the next step, and the docs changed only if a lasting fact changed.
+- One branch per task (`task/<number>-<slug>`), squash-merged into `main` as one commit when the user says. Push only when the user says.
+- Commit messages follow Conventional Commits, with a short body saying what changed and why: they are the project's changelog.
+- No tags, releases, issue trackers or changelog files.
+- Improvements that change the game's behaviour wait until the game is playable; list them in `TODO.md`.
+
+## Code
+
+<!-- port:stack -->
+- Addresses in the original go in comments only: `// Original: 0x401000, save write`.
+- No copyright or license header lines in files: `LICENSE` and `AUTHORS` cover them.
+
+## Skills
+
+The procedures come from a shared skill kit, the repository `nivaldomcj/nivas-game-port-kit`: Claude Code has it as the plugin `ngpk` (`/ngpk:<skill>`, named in `.claude/settings.json`), other agents read its `SKILL.md` files in a clone of it when a task matches. The kit holds the method; this project's commands, folders and files for each skill are in `docs/dev.md`, "For the shared skills". A lesson that holds for every port goes into the kit, one that holds here goes into that section.
+
+- `workon`: one task of the board from its number to a change ready for the user (`/ngpk:workon <number>`): split into steps first if it has none (`--split` only splits), each step by the skill that fits, then the full check and the review.
+- `port-function`: port one function of the original: decompile it with REA, rewrite it, test it.
+- `feel-check`: compare how the port plays with the original, on the measured feel list.
+- `gpu-shaders`: write or change a shader or a pipeline for SDL3's GPU API.
+- `simulation-tests`: whole played games, recorded fingerprints and the same bits on every platform.
+- `git-commit`: a Conventional Commits commit on the task branch, when the user says.
+- `verification-before-completion`: no claim that something is done, fixed or passing without fresh evidence.
+- `systematic-debugging`: root cause before any fix; stop and ask after three failed fixes.
+- `tdd`: test-first work outside porting.
+- `review`: a task's diff reviewed by Codex, Kimi and a Claude sub-agent at once, each finding verified before it is fixed.
+
+The binary is read with REA (`reverse-engineer-anything`).
+
+## Docs
+
+- `README.md`, this file, and in `docs/`: `original.md` (how the original works), `formats.md` (its file formats), `dev.md` (building and tools), `decisions.md` (one line per decision).
+- Nothing about our own machines (their security, network, VMs or accounts) goes in a committed file: it goes in `AGENTS.local.md`.
+- Write only what the code can't say. No per-step docs: progress and results go to `TODO.md`.
+- Markdown is never hard-wrapped: one paragraph per line.

@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Runs a command in Linux, in a Docker container that sees this folder under
+# the same name: Ubuntu with the packages that a player installs, and for the
+# tests a graphics processor made of software and a screen nobody sees.
+#
+#   scripts/linux.sh cmake --preset linux
+#   scripts/linux.sh xvfb-run -a ctest --preset linux
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+if (($# == 0)); then
+  echo "usage: $0 <command> [its arguments]" >&2
+  exit 2
+fi
+if ! docker info >/dev/null 2>&1; then
+  echo "linux.sh: Docker isn't there or isn't running" >&2
+  exit 2
+fi
+
+packages=$(scripts/linux-packages.sh apt | tr '\n' ' ')
+recipe="# Ubuntu 26.04.
+FROM ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y \
+  --no-install-recommends ca-certificates dbus-daemon libclang-rt-dev \
+  mesa-vulkan-drivers xauth xvfb \
+  $packages
+# D-Bus wants a user with a name.
+RUN useradd --uid $(id -u) --no-log-init player"
+# Another recipe makes another image.
+image=@REPO@-linux:$(shasum -a 256 <<<"$recipe" | cut -c1-12)
+if ! docker image inspect "$image" >/dev/null 2>&1; then
+  echo "linux.sh: making the Linux to build in, once: a minute or two" >&2
+  docker build --quiet --tag "$image" - <<<"$recipe" >&2
+fi
+exec docker run --rm --init --user "$(id -u):$(id -g)" --env HOME=/tmp \
+  --volume "$PWD:$PWD" --workdir "$PWD" "$image" "$@"

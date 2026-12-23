@@ -1,0 +1,19 @@
+You need CMake and Ninja, and on a Mac the latest Xcode. CMake presets (`CMakePresets.json`); every build folder is under `build/`.
+
+| Preset | What it builds |
+| --- | --- |
+| `dev` | debug build, warnings as errors; the game is `build/dev/@NAME@` |
+| `asan` | the same with AddressSanitizer and UBSan |
+| `release` | optimized build, no tests |
+| `windows` | the game and its tests for Windows, optimized; on a Mac or on Windows |
+| `linux` | the game and its tests for Linux, optimized; on Linux, or in its container |
+
+```sh
+cmake --preset dev && cmake --build --preset dev
+build/dev/@NAME@
+ctest --preset dev
+```
+
+For Windows the compiler is Clang too: llvm-mingw, which `cmake/WindowsToolchain.cmake` downloads once. On a Mac `scripts/wine.sh build/windows/@SHORT@_game_tests.exe` runs the tests in Wine, and `scripts/linux.sh cmake --preset linux` builds in a container, where Docker is.
+
+The libraries are pinned in `cmake/Dependencies.cmake`; whatever is added there goes into `THIRD-PARTY-LICENSES.md` too. The tests use Catch2 v3: a new test file goes into the `@SHORT@_game_tests` list in `CMakeLists.txt`, which lists files and doesn't glob, and `ctest` doesn't build.

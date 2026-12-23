@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Refuses a commit that carries game material, breaks a formatter or linter,
+# or stages a file that has unstaged edits on top. scripts/setup.sh installs
+# it (git config core.hooksPath).
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+exec scripts/check.sh --staged
