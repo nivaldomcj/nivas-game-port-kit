@@ -14,7 +14,8 @@ cd "$(git rev-parse --show-toplevel)"
 readonly MAX_BYTES=$((1024 * 1024))
 readonly BLOCKED_DIRS='^(originals|extracted|analysis|captures|private|\.vm)/'
 # Programs and archives, pictures, sounds, videos, data; then this game's own.
-readonly BLOCKED_TYPES='\.(exe|dll|msi|cab|zip|iso|bin|cue|img|bmp|pcx|tga|png|jpe?g|gif|webp|ico|wav|mid|midi|mp3|ogg|voc|avi|mpe?g|mov|smk|bik|flc|fli|dat|sav|pak@GAME_TYPES@|rea-bundle\.json)$'
+# Last, any name as a CD's file system writes it (README.TXT;1).
+readonly BLOCKED_TYPES='(\.(exe|ex_|dll|msi|cab|zip|iso|bin|cue|img|bmp|pcx|tga|png|jpe?g|gif|webp|ico|wav|mid|midi|mp3|ogg|voc|avi|mpe?g|mov|smk|bik|flc|fli|dat|sav|pak@GAME_TYPES@|rea-bundle\.json)|;[0-9]+)$'
 
 # Matches nothing: no path is empty.
 readonly EXCEPTIONS='^$'

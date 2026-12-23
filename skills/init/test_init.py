@@ -196,7 +196,14 @@ class InitTest(unittest.TestCase):
     def test_the_guard_refuses_the_games_files_anywhere(self) -> None:
         self.check_works(*USUAL, "--types=spr")
         self.assertEqual(self.guard().returncode, 0)
-        for name in ("src/PICTURES.SPR", "docs/intro.avi", "tool.exe"):
+        for name in (
+            "src/PICTURES.SPR",
+            "docs/intro.avi",
+            "tool.exe",
+            # As a CD's file system writes a name, and as its setup packs one.
+            "src/README.TXT;1",
+            "src/GAME.EX_",
+        ):
             with self.subTest(name):
                 bad = self.port / name
                 bad.parent.mkdir(exist_ok=True)
