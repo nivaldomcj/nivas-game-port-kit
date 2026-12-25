@@ -11,7 +11,7 @@ Make Git commits that follow the [Conventional Commits 1.0.0](https://www.conven
 
 ## When to commit
 
-- Commit only when the user says so. Never commit on your own initiative, even at the end of a task.
+- Commit only when the user says so. Never commit on your own initiative, even at the end of a task. `/ngpk:wrapup`, typed by the user, says so for one task, and for its merge and the push of `main` too.
 - Commit on the task's branch, `task/<number>-<slug>`. If the current branch is not a task branch, stop and ask.
 - The one commit made on `main` is a task's squash commit, when the user asks for the merge: on `main`, `git merge --squash task/<number>-<slug>`, then a commit whose message follows the same rules and covers the whole task. A branch that holds exactly one commit is merged with `git merge --ff-only` instead.
 

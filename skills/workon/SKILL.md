@@ -74,7 +74,7 @@ The last step follows the definition of done in `AGENTS.md`:
 2. At the same time, run the `review` skill on the uncommitted diff. Fix its confirmed findings, each with a test where one can catch it, then run the full check again after the fixes.
 3. Write the task's result and what comes next on the board, and update the line that says where things stand.
 4. Give the user what to play or look at and where: the built game where the user plays it, pictures, numbers. Say what changed for the player, and what the tests and measurements don't cover.
-5. Stop. Don't commit, merge or push until the user says so; then use the `git-commit` skill.
+5. Stop. Don't commit, merge or push until the user says so. `/ngpk:wrapup`, which only the user types, is the word for all three; when the user asks in words, do what the words cover, with the `git-commit` skill.
 
 ## Never
 
