@@ -17,6 +17,15 @@ Skills for porting games from their original binaries. It is a Claude Code plugi
 | `systematic-debugging` | the root cause before any fix |
 | `tdd` | test-first work outside porting |
 
+## What it needs
+
+- [Claude Code](https://code.claude.com/docs), Git and Python 3.
+- [REA](https://github.com/morluto/rea), which reads the original's binary, for `port-function` and wherever a skill looks at the original.
+- [uv](https://docs.astral.sh/uv/), for the checks of a port that `init` sets up.
+- For `review`, if you have them: [Codex](https://github.com/openai/codex) and Kimi, each with its own account. A missing one is skipped.
+
+And your own copy of the game: nothing here contains or downloads one.
+
 ## Install
 
 Once on a computer, in Claude Code:
@@ -45,7 +54,7 @@ Other agents (Codex, Kimi) don't read Claude Code's plugins: they read the `SKIL
 
 ## A new port
 
-`/ngpk:init <folder>` sets up the repository of another game, and `/ngpk:init --stack` adds the start of a program once discovery has shown what it is best written with (so far C++20 with SDL3). Its templates come from a finished port. The ports that exist keep their own copies of them: a lesson that holds for every new port goes into the templates too. After a change to them, run `python3 -I skills/init/test_init.py`.
+`/ngpk:init <folder>` sets up the repository of another game, and `/ngpk:init --stack` adds the start of a program once discovery has shown what it is best written with (so far C++20 with SDL3). Its templates come from a finished port. Where the skills say "the ports", they mean projects set up this way; another project can use them too, once it provides what the next section lists. The ports that exist keep their own copies of them: a lesson that holds for every new port goes into the templates too. After a change to them, run `python3 -I skills/init/test_init.py`.
 
 ## What a project provides
 
