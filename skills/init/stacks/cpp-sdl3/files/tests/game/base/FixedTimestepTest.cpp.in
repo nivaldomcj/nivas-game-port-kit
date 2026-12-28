@@ -5,6 +5,7 @@
 #include <chrono>
 
 using @SHORT@::game::FixedTimestep;
+
 using std::chrono::milliseconds;
 
 TEST_CASE("whole ticks run; the rest waits for the next frame") {
