@@ -1,4 +1,4 @@
-# Game port kit
+# Nivas Game Port Kit
 
 Skills for porting games from their original binaries. It is a Claude Code plugin, `ngpk`, and its own marketplace, `nivas-game-port-kit`, so that every project uses one copy.
 
@@ -54,7 +54,7 @@ Other agents (Codex, Kimi) don't read Claude Code's plugins: they read the `SKIL
 
 ## A new port
 
-`/ngpk:init <folder>` sets up the repository of another game, and `/ngpk:init --stack` adds the start of a program once discovery has shown what it is best written with (so far C++20 with SDL3). Its templates come from a finished port. Where the skills say "the ports", they mean projects set up this way; another project can use them too, once it provides what the next section lists. The ports that exist keep their own copies of them: a lesson that holds for every new port goes into the templates too. After a change to them, run `python3 -I skills/init/test_init.py`.
+`/ngpk:init <folder>` sets up the repository of another game, and `/ngpk:init --stack` adds the start of a program once discovery has shown what it is best written with (so far C++20 with SDL3). Its templates come from a finished port. Where the skills say "the ports", they mean projects set up this way; another project can use them too, once it provides what the next section lists. The ports that exist keep their own copies of the templates, so a lesson that holds for every new port goes into the templates here too. After a change to them, run `python3 -I skills/init/test_init.py`.
 
 ## What a project provides
 
