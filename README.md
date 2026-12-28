@@ -61,4 +61,6 @@ The skills hold the method; each project's own facts are in its notes. Its `AGEN
 
 ## Licenses
 
-`git-commit`, `verification-before-completion`, `systematic-debugging` and `tdd` are adapted from other projects (GitHub's `awesome-copilot`, `obra/superpowers`, `mattpocock/skills`); each folder keeps its MIT `LICENSE`. The rest is Nivaldo's.
+`git-commit`, `verification-before-completion`, `systematic-debugging` and `tdd` are adapted from other projects (GitHub's `awesome-copilot`, `obra/superpowers`, `mattpocock/skills`); each folder keeps its MIT `LICENSE`. In `review`, the list of code smells in `port-reviewer.md` and the two rules after it follow the `code-review` skill of `mattpocock/skills`, under the same license as `tdd` ([its text](skills/tdd/LICENSE)).
+
+The rest is under the [MIT License](LICENSE) too. What the templates put into a new port may be used there without it: a port has its own license.
