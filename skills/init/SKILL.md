@@ -70,8 +70,10 @@ Show what is there, what was KEPT, and the next task (1.1). Don't commit, and do
 After the discovery report (1.10), when the user has decided what the port is written with:
 
 ```sh
-python3 -I <this skill's folder>/init.py <folder> --stack cpp-sdl3 --dry-run
+python3 -I <this skill's folder>/init.py <folder> --stack cpp-sdl3 --id-prefix com.somebody --dry-run
 ```
+
+- `--id-prefix` starts the identifier by which the systems tell the program from others (`com.somebody.tg`): a domain of the user's, turned around. Ask for it. Without it the identifier starts with `com.example`, which has to change before anyone gets the program, because to the systems a new identifier is another program.
 
 - **`cpp-sdl3`:** C++20 and SDL3 with CMake. A window that draws with SDL's 2D renderer, a fixed-tick clock with its tests, builds for macOS, Windows (also from a Mac) and Linux (also from a container), sanitizers and clang-tidy in the full check. It comes from a finished port.
 

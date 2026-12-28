@@ -3,7 +3,7 @@
 
     init.py <folder> --title "The Game!" --name TheGame --short tg \\
         --platforms "macOS, Linux" [--original <file>]... [--types spr,lvl]
-    init.py <folder> --stack cpp-sdl3
+    init.py <folder> --stack cpp-sdl3 [--id-prefix com.somebody]
 
 The first form writes what every port needs, whatever it is written in; the
 second adds the start of a program once that is chosen. Neither overwrites or
@@ -345,6 +345,11 @@ def add_stack(options: argparse.Namespace, folder: Path) -> None:
     values = json.loads(record.read_text(encoding="utf-8"))
     if "STACK" in values:
         raise Problem(f"{folder} has a stack already: {values['STACK']}")
+    # Letters and digits only: Android takes no hyphens, Apple no underscores.
+    part = r"[a-z][a-z0-9]*"
+    if not re.fullmatch(rf"{part}(\.{part})+", options.id_prefix):
+        raise Problem("--id-prefix is a domain turned around: com.somebody")
+    values["ID_PREFIX"] = options.id_prefix
     check_ignored(folder)
     writer = Writer(folder, values, options.dry_run)
     writer.put_all(stack / "files")
@@ -401,6 +406,11 @@ def main() -> int:
     parser.add_argument("--owner", help="usually git's user.name")
     parser.add_argument("--email", help="usually git's user.email")
     parser.add_argument("--stack", help="add the start of a program")
+    parser.add_argument(
+        "--id-prefix",
+        default="com.example",
+        help="the program's identifier up to its short name, for --stack",
+    )
     parser.add_argument("--dry-run", action="store_true")
     options = parser.parse_args()
     folder = options.folder.expanduser().resolve()

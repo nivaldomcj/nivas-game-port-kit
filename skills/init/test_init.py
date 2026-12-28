@@ -229,6 +229,23 @@ class InitTest(unittest.TestCase):
         )
         self.check_refused("has a stack already", "--stack=cpp-sdl3")
 
+    def test_the_programs_identifier_is_the_players_own(self) -> None:
+        self.check_works(*USUAL)
+        for wrong in ("Com.Somebody", "com.some-body", "com..somebody", ""):
+            with self.subTest(wrong):
+                self.check_refused(
+                    "--id-prefix", "--stack=cpp-sdl3", f"--id-prefix={wrong}"
+                )
+        self.check_works("--stack=cpp-sdl3", "--id-prefix=org.somebody")
+        title = self.port / "src/app/Title.hpp"
+        self.assertIn('"org.somebody.tg"', title.read_text(encoding="utf-8"))
+
+    def test_an_identifier_nobody_chose_belongs_to_nobody(self) -> None:
+        self.check_works(*USUAL)
+        self.check_works("--stack=cpp-sdl3")
+        title = self.port / "src/app/Title.hpp"
+        self.assertIn('"com.example.tg"', title.read_text(encoding="utf-8"))
+
     def test_the_scripts_can_be_started(self) -> None:
         self.check_works(*USUAL)
         self.check_works("--stack=cpp-sdl3")

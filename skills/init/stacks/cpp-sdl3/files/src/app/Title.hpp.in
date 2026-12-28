@@ -6,7 +6,7 @@ namespace @SHORT@::app {
   // The game's name, for its window and its messages.
   constexpr const char* TITLE = "@TITLE@";
   // How the systems tell it from other programs.
-  constexpr const char* IDENTIFIER = "com.example.@SHORT@";
+  constexpr const char* IDENTIFIER = "@ID_PREFIX@.@SHORT@";
   // clang-format on
 
 }  // namespace @SHORT@::app
