@@ -1,20 +1,21 @@
 # Game material: the player's own copy and everything made from it.
-# Never commit any of it (see AGENTS.md).
-originals/
-extracted/
-analysis/
-captures/
+# Never commit any of it (see AGENTS.md). Without a slash at the end, which
+# would let a link of the same name through: some of them can be links.
+originals
+extracted
+analysis
+captures
 *.rea-bundle.json
 
 # Local-only notes, machine settings and the progress board
-private/
-.vm/
+private
+.vm
 AGENTS.local.md
 CLAUDE.local.md
 TODO.md
 
 # Build output, caches and tools
-build/
+/build
 .cache/
 .venv/
 CMakeUserPresets.json

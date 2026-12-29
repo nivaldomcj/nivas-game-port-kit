@@ -213,6 +213,31 @@ class InitTest(unittest.TestCase):
                 self.assertIn(name, result.stderr)
                 bad.unlink()
 
+    def link_the_players_copy(self) -> None:
+        """As when the files lie on another disk."""
+        self.port.mkdir()
+        for name in ("originals", "extracted", "build"):
+            place = self.home / "elsewhere" / name
+            place.mkdir(parents=True)
+            (place / "game.exe").write_bytes(GAME)
+            (self.port / name).symlink_to(place)
+
+    def test_the_players_copy_can_be_a_link(self) -> None:
+        self.link_the_players_copy()
+        self.check_works(*USUAL)
+        self.check_works("--stack=cpp-sdl3")
+
+    def test_a_link_to_the_players_copy_is_never_taken(self) -> None:
+        self.link_the_players_copy()
+        self.check_works(*USUAL)
+        git(self.port, "add", "-A")
+        for name in ("originals", "extracted", "build"):
+            self.assertNotIn(name, git(self.port, "ls-files").split("\n"))
+        git(self.port, "add", "-f", "originals")
+        result = self.guard()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("originals", result.stderr)
+
     def test_the_stack_comes_after_the_rest_and_once(self) -> None:
         self.check_refused("isn't set up yet", "--stack=cpp-sdl3")
         self.check_works(*USUAL)

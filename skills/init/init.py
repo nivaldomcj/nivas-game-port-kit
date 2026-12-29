@@ -157,9 +157,7 @@ def check_ignored(folder: Path) -> None:
             f"extracted/, such as {tracked[0]}: take them out of it first"
         )
     open_paths = [
-        path
-        for path in MUST_BE_IGNORED
-        if git(folder, "check-ignore", "-q", path).returncode != 0
+        path for path in MUST_BE_IGNORED if not is_ignored(folder, path)
     ]
     if open_paths:
         raise Problem(
@@ -167,6 +165,15 @@ def check_ignored(folder: Path) -> None:
             + ", ".join(open_paths)
             + f": add what is missing from {CORE / 'dot-gitignore'}"
         )
+
+
+def is_ignored(folder: Path, path: str) -> bool:
+    # The player's files can lie elsewhere, behind a link. git refuses to say
+    # anything about what is behind one, and would commit the link itself.
+    top = path.split("/")[0]
+    if (folder / top).is_symlink():
+        path = top
+    return git(folder, "check-ignore", "-q", path).returncode == 0
 
 
 def sha256_of(path: Path) -> str:
