@@ -31,17 +31,34 @@ A recording guards against drift; it doesn't say the game is right. What is righ
 
 ## When two builds disagree
 
-The usual causes, most likely first: a math function whose result differs between C libraries (`std::sin`, `std::pow`, `std::hypot`: the project's rules say which are allowed), a `<random>` distribution, an uninitialized field, the order of an unordered container or of two calls in one expression, a conversion from a float too large for the integer, a fused multiply-add. Compare tick by tick as above.
+In C++ the usual causes are, most likely first: a math function whose result differs between C libraries (`std::sin`, `std::pow`, `std::hypot`: the project's rules say which are allowed), a `<random>` distribution, an uninitialized field, the order of an unordered container or of two calls in one expression, a conversion from a float too large for the integer, a fused multiply-add. Compare tick by tick as above.
+
+In Go they are others, and the first needs no mistake in the code:
+
+- **Decimals.** On arm64 the compiler joins `x*y + z` into one operation that rounds once, on amd64 it doesn't by default. An explicit conversion keeps them apart: `float64(x*y) + z`. Of the `math` package's functions, `Sin`, `Cos`, `Tan`, `Atan`, `Exp`, `Log`, `Pow` and `Hypot` all gave other bits on arm64 than on amd64 (Go 1.27). `Sqrt`, `FMA` and those that only cut, round or compare (`Floor`, `Trunc`, `Round`, `Abs`, `Mod`) gave the same. So look first whether the original's rules can be counted in whole numbers. Many old games do so themselves, and then nothing can differ.
+- **The order of a map.** `range` over a map starts somewhere else each time, even in one program on one computer. Keep the state in slices. Sorted keys do too, but `tools/pure` (below) refuses any `range` over a map.
+- **A conversion of a decimal that is too large** for the whole number: for an `int32`, arm64 gives the largest value and amd64 the smallest.
+- **Goroutines, the clock, `math/rand` without a seed of ours.** The rules use none of them: random numbers are handed in.
+
+A small program can refuse all of this in the rules' package (`tools/pure` in the kit's Go stack), which is better than looking for it afterwards. Rosetta runs a Mac's amd64 tests on Apple's processors: `GOARCH=amd64 go -C src test ./rules`.
 
 ## Frame rate
 
 A frame rate must never reach the simulation. The runner turns time into ticks, so anything that depends on real time belongs there and not in the app, where no test sees it. Pictures between two ticks are blended from the last two states, which the drawing only reads. Every tick moves everything that moves, even when it stands still, and a cut (a new camera view, a player put back) jumps instead of blending.
 
-## Catch2
+## Test frameworks
+
+Catch2:
 
 - Don't put `SECTION` in a loop: only the first round runs all of them. Use `GENERATE`.
 - In a loop, write `CHECK(!x)`, not `CHECK_FALSE(x)`: clang-tidy's analyzer reports Catch2's own code there.
 - A test tagged `[.name]` is hidden: it runs only when asked for by its tag. Tests run in random order: give `--order decl` when the order of what they print matters.
+
+Go:
+
+- `go test` runs the tests of a package in the order they are written, and those of several packages at once. `-shuffle=on` finds tests that lean on an earlier one; it prints the seed that repeats the order.
+- A played game that needs the player's files calls `t.Skip` without them, and `go test` then says `ok` all the same. Where the full check knows that the files are there, let it say so (an environment variable) and make the skip a failure.
+- The race detector makes comparisons with thousands of pictures or ticks ten to twenty times slower and has nothing to find in them. Leave them out under it (a constant in two files, `//go:build race` and `//go:build !race`) and run them once more without it.
 
 ## Next to the original
 

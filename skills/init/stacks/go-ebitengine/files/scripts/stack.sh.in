@@ -3,22 +3,27 @@
 # read by that script, whose step, onFiles, notRun, mode and JOBS it uses, and by
 # scripts/setup.sh.
 
-# Exactly the version in go.mod, also where a newer one is installed.
-GOTOOLCHAIN=go$(sed -n 's/^go //p' go.mod)
+# Exactly the version in src/go.mod, also where a newer one is installed.
+GOTOOLCHAIN=go$(sed -n 's/^go //p' src/go.mod)
 export GOTOOLCHAIN
 # Test programs land here, where Linux in its container can see them.
 export GOTMPDIR=$PWD/build/tmp
 mkdir -p "$GOTMPDIR"
 
+# Go remembers a passed test and doesn't notice when a file outside of src/
+# changes, such as one of the player's: so every test runs again each time.
+readonly FRESH=-count=1
+
 # The packages whose tests run the game without a window.
-readonly HEADLESS='{{range .XTestImports}}{{if eq . "@SHORT@/headless"}}{{$.ImportPath}}{{end}}{{end}}'
+# shellcheck disable=SC2016  # $is belongs to Go's template
+readonly HEADLESS='{{$is := false}}{{range .TestImports}}{{if eq . "@SHORT@/headless"}}{{$is = true}}{{end}}{{end}}{{range .XTestImports}}{{if eq . "@SHORT@/headless"}}{{$is = true}}{{end}}{{end}}{{if $is}}{{.ImportPath}}{{end}}'
 
 stackSetup() {
   if ! command -v go >/dev/null; then
     echo "setup: install Go first (https://go.dev/dl/, Homebrew: go)" >&2
     exit 1
   fi
-  go mod download
+  go -C src mod download
   go -C tools mod download
 }
 
@@ -37,7 +42,7 @@ stackLint() {
 }
 
 pureRules() {
-  go -C tools build -o ../build/ ./pure && build/pure @SHORT@/rules rules
+  go -C tools build -o ../build/ ./pure && (cd src && ../build/pure @SHORT@/rules rules)
 }
 
 # Runs steps side by side, each a name and a function, and then shows what
@@ -90,19 +95,19 @@ stackFull() {
 lintGo() {
   local system
   for system in darwin windows linux; do
-    GOOS=$system CGO_ENABLED=0 go vet ./... || return
+    GOOS=$system CGO_ENABLED=0 go -C src vet ./... || return
   done
   go -C tools vet ./... || return
-  go build -modfile=tools/go.mod -o build/staticcheck \
-    honnef.co/go/tools/cmd/staticcheck || return
+  go -C tools build -o ../build/ honnef.co/go/tools/cmd/staticcheck || return
   for system in darwin windows linux; do
-    GOOS=$system CGO_ENABLED=0 build/staticcheck ./... || return
+    (cd src && GOOS=$system CGO_ENABLED=0 ../build/staticcheck ./...) || return
   done
+  (cd tools && ../build/staticcheck ./...)
 }
 
 checkLicenses() {
   go -C tools build -o ../build/ ./licenses &&
-    build/licenses check THIRD-PARTY-LICENSES.md ./cmd/game
+    build/licenses check THIRD-PARTY-LICENSES.md src ./cmd/game
 }
 
 testGo() {
@@ -121,11 +126,11 @@ testGo() {
       screen=(xvfb-run -a)
     fi
   fi
-  ${screen[@]+"${screen[@]}"} go test ${race[@]+"${race[@]}"} ./...
+  ${screen[@]+"${screen[@]}"} go -C src test $FRESH ${race[@]+"${race[@]}"} ./...
 }
 
 testTools() {
-  go -C tools test ./...
+  go -C tools test $FRESH ./...
 }
 
 buildAll() {
@@ -143,17 +148,17 @@ testWindows() {
     return $SKIPPED
   fi
   local headless package program
-  headless=$(go list -f "$HEADLESS" ./...) || return
+  headless=$(go -C src list -f "$HEADLESS" ./...) || return
   # shellcheck disable=SC2046
-  GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go test \
+  GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go -C src test $FRESH \
     -exec "'$PWD/scripts/wine.sh'" \
-    $(go list ./... | grep -vxF "$headless") || return
+    $(go -C src list ./... | grep -vxF "$headless") || return
   for package in $headless; do
     program=build/windows/${package##*/}.test.exe
-    GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go test -c -o "$program" \
-      "$package" || return
+    GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go -C src test -c \
+      -o "$PWD/$program" "$package" || return
     @SHORT_UPPER@_HEADLESS_PROGRAM="$PWD/scripts/wine.sh"$'\n'"$PWD/$program" \
-      go test -count=1 "$package" || return
+      go -C src test $FRESH "$package" || return
   done
 }
 
@@ -162,5 +167,6 @@ testLinux() {
     echo "not run: no Docker here, or it isn't running"
     return $SKIPPED
   fi
-  GOOS=linux CGO_ENABLED=0 go test -exec "'$PWD/scripts/linux.sh'" ./...
+  GOOS=linux CGO_ENABLED=0 go -C src test $FRESH \
+    -exec "'$PWD/scripts/linux.sh'" ./...
 }

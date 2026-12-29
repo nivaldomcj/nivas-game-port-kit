@@ -120,7 +120,7 @@ git add -- path/to/file1 path/to/file2
 git reset -q -- path/to/other-file1 path/to/other-file2
 git add -- path/to/file1 path/to/file2
 git add -- src/game/ tests/game/
-git add -- '*Test.cpp'
+git add -- '*Test.cpp'   # or '*_test.go'
 ```
 
 - Put a glob in quotes. Without quotes, the shell expands the glob and does not find the files in subdirectories.

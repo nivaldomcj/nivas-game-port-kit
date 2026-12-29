@@ -26,11 +26,15 @@ const readAhead = 20 * time.Millisecond
 // A device that plays asks for more every few milliseconds.
 const patience = time.Second
 
+// Some devices, such as those over Bluetooth, take a moment to wake up.
+const openingTime = 3 * time.Second
+
 // Output is the computer's sound device, or silence without one.
 type Output struct {
 	mixer  mixer
 	device backend // nil without one
 	ready  <-chan struct{}
+	opened time.Time
 	err    error // why it couldn't be opened
 }
 
@@ -44,7 +48,7 @@ func Open() *Output { return open(openOto) }
 func Silent() *Output { return &Output{err: errors.New("no sound is wanted")} }
 
 func open(openDevice func(io.Reader) (backend, <-chan struct{}, error)) *Output {
-	output := &Output{}
+	output := &Output{opened: time.Now()}
 	output.device, output.ready, output.err = openDevice(&output.mixer)
 	return output
 }
@@ -61,23 +65,36 @@ func (o *Output) Problem() error {
 // there and takes what it is given. After Open that needs a moment. On a Mac
 // a device can also stop for a while without a Problem.
 func (o *Output) HasDevice() bool {
-	if o.Problem() != nil {
-		return false
+	if o.Problem() == nil {
+		select {
+		case <-o.ready:
+			if o.mixer.isHeard() {
+				return true
+			}
+		default:
+		}
 	}
-	select {
-	case <-o.ready:
-		return o.mixer.isHeard()
-	default:
-		return false
-	}
+	o.mixer.stopAll()
+	return false
 }
 
-// Play mixes a sound into what is heard, from now on. Without a device it is
-// dropped, or all of them would come at once when the device does.
-func (o *Output) Play(samples []float32) {
-	if o.HasDevice() {
-		o.mixer.play(samples)
+// IsOpening is true for the moment after Open in which the device may still
+// come. What has to be heard from its beginning waits for that.
+func (o *Output) IsOpening() bool {
+	return !o.HasDevice() && o.Problem() == nil && time.Since(o.opened) < openingTime
+}
+
+// Play mixes a sound into what is heard, from now on, once or again and again.
+// Without a device it is dropped, or all of them would come at once when the
+// device does: the voice has then ended already.
+func (o *Output) Play(samples []float32, repeats bool) *Voice {
+	voice := &Voice{output: o, samples: samples, repeats: repeats, volume: 1}
+	if len(samples) > 0 && o.HasDevice() {
+		o.mixer.play(voice)
+	} else {
+		voice.isOver = true
 	}
+	return voice
 }
 
 type otoDevice struct {

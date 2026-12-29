@@ -5,6 +5,8 @@ description: Write or change a shader, a pipeline or anything else that talks to
 
 # Shaders for SDL3's GPU API
 
+This is for ports that draw with SDL3's GPU API, usually those of a game in 3D. A game of flat pictures needs none of it: SDL's 2D renderer or Ebitengine scales and draws them. Ebitengine has shaders of its own, written in Kage, which it translates for each system; nothing below holds for them.
+
 Read the project's notes for this skill first: `AGENTS.md` says where they are (in the ports, the section "For the shared skills" of `docs/dev.md`). They name the project's shader folder, the script that compiles them, how to look at a picture, its axes and the lessons it learned.
 
 One source in HLSL makes every version: compiled to SPIR-V (Vulkan) with `glslangValidator`, that to Metal's language with `spirv-cross`, and the same source to DXIL (Direct3D 12) with Microsoft's `dxc`, into one generated file that is committed, so that a player's build needs no shader tools.

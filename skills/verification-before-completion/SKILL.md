@@ -27,7 +27,10 @@ If you haven't run the verification command in this message, you cannot claim it
 - A task is done only when the definition of done in `AGENTS.md` holds and the task's line on the project's board is met, item by item.
 - A behaviour claim needs the behaviour seen: the app run, the test that covers it, or a probe. A build that passes says nothing about how the game plays.
 - A claim about the original game needs evidence from the original (REA, a trace, a capture), not memory or a guess from the decompiled code's shape.
-- A test run split into parts side by side, to finish sooner, proves something only when every part splits the same order. A test framework that shuffles with a new seed in each process (Catch2 v3 does by default) gives each part its own shuffle, so some tests run twice and others never, and a stale expectation passes. Give every part the same seed (Catch2: `--rng-seed`) or a fixed order, and check that the parts' test lists cover every test once.
+- A test run split into parts side by side, to finish sooner, proves something only when every part splits the same order. A test framework that shuffles with a new seed in each process (Catch2 v3 does by default) gives each part its own shuffle, so some tests run twice and others never, and a stale expectation passes. Give every part the same seed (Catch2: `--rng-seed`) or a fixed order, and check that the parts' test lists cover every test once. Go doesn't shuffle by itself; there, split by package.
+- An old result is no evidence. `go test` prints `ok ... (cached)` for a test that passed before, and doesn't notice when a file outside the module has changed, such as the player's copy or a recording: use `-count=1`. It also says `ok` when every test was skipped and when `-run` matched none: `-v` shows which ran.
+- A test that checks many things proves something only when it says how many. Compare the number with the one you know, not with "more than none".
+- A check in a pipe or before an `echo` has the exit status of the last command. Print the check's own.
 - Check a build's exit status before running what it built. A failed build leaves the old test programs in place, and they pass; reading its output for "error" misses that.
 
 ## The Gate Function

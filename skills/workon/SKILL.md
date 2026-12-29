@@ -55,7 +55,7 @@ A task without steps on the board is split before any code, even when it looks s
      - porting a function of the original: `port-function`;
      - a new behaviour, or a fix outside porting: `tdd` (the test first);
      - a bug, a failing test, a difference from the original: `systematic-debugging` before any fix;
-     - shaders, pipelines, anything that talks to SDL3's GPU API: `gpu-shaders`;
+     - shaders, pipelines, anything that talks to SDL3's GPU API: `gpu-shaders` (not for a port that draws with Ebitengine);
      - the simulation's state, whole played games, fingerprints, the same bits on every platform: `simulation-tests`;
      - physics, input, AI, cameras or timing: `feel-check` once the change is in.
    - Prove the step with fresh output (`verification-before-completion`): run the tests it touches, and take the measurement with its numbers.

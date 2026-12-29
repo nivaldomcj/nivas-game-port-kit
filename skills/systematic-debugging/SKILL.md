@@ -25,7 +25,7 @@ If you haven't completed Phase 1, you cannot propose fixes.
 Use for ANY technical issue:
 
 - Test failures
-- Crashes and sanitizer reports
+- Crashes, and reports of a sanitizer or the race detector
 - Unexpected behavior, including the port playing differently from the original
 - Performance problems
 - Build failures
@@ -73,7 +73,7 @@ You MUST complete each phase before proceeding to the next.
 
 4. **Gather Evidence in Multi-Component Systems**
 
-   **WHEN system has multiple components (CMake configure → compile flags → link → run, or input → simulation → rendering):**
+   **WHEN system has multiple components (configure → compile flags → link → run, or input → simulation → rendering):**
 
    **BEFORE proposing fixes, add diagnostic instrumentation:**
 
@@ -106,11 +106,13 @@ You MUST complete each phase before proceeding to the next.
    timeout 10 <build>/<program> 2>&1 | head -50
    ```
 
+   In Go the program itself says how it was built, and with which modules: `go version -m <program>`.
+
    **This reveals:** Which layer fails (option set → configure ✓, configure → compile flags ✗)
 
 5. **Trace Data Flow**
 
-   **WHEN error is deep in call stack:** see "Tracing Back in C++" below.
+   **WHEN error is deep in call stack:** see "Tracing Back" below.
 
    **Quick version:**
 
@@ -218,14 +220,35 @@ You MUST complete each phase before proceeding to the next.
 
    This is NOT a failed hypothesis - this is a wrong architecture.
 
-## Tracing Back in C++
+## Tracing Back
 
 Trace backward through the call chain until you find the original trigger, then fix it there. Read the project's notes for this skill first: `AGENTS.md` says where they are (in the ports, the section "For the shared skills" of `docs/dev.md`). They name the project's own commands, folders and files; where they differ from this skill, they win.
+
+In C++:
 
 - **Crash or bad access:** build and run with AddressSanitizer and UBSan, where the project has such a build. Its report has the stack of the bad access and of the allocation; read both. A program started by hand needs `UBSAN_OPTIONS=print_stacktrace=1` (without it UBSan prints only the file and line) and `ASAN_OPTIONS=detect_stack_use_after_return=1` (without it a pointer to a local variable of a function that has returned goes unnoticed on macOS).
 - **Leak:** LeakSanitizer does not work on Apple Silicon: `ASAN_OPTIONS=detect_leaks=1` stops the program at once. Run a debug build under Apple's tool instead: `leaks --atExit -- <program>`.
 - **Wrong value:** run under LLDB in batch mode, which works from a shell. `-o` commands run in order, also after a breakpoint stop: `lldb --batch -o 'breakpoint set -f <File>.cpp -l 16' -o run -o 'bt 5' -o 'frame variable' -o kill -o quit -- <tests>`. For a crash, `-k` commands run only if the program crashes: `lldb --batch -o run -k 'bt all' -k quit -- <program>`. On Apple Silicon the registers are `pc`, `sp`, `x0`..., not x86 names.
-- **No debugger at hand:** log at the boundary (with `SDL_Log` in an SDL program) or with the test framework's own (Catch2's `INFO`/`CAPTURE`), before the operation that fails, with the inputs that matter. Remove the logging before the commit.
+
+In Go:
+
+- **Crash:** a panic prints the stack of the goroutine it happened in, with file and line; read down to the first line of our own code. `GOTRACEBACK=all` adds the other goroutines.
+- **It hangs:** `kill -QUIT <pid>` ends the program and prints what every goroutine was doing. In a test, `-timeout 10s` does the same.
+- **It goes wrong only sometimes:** run the tests with `-race`. It finds what two goroutines do to the same value without a lock, such as the game and the sound device's own goroutine, but only in code that ran. Then `-count=20`, and `-shuffle=on` for a test that leans on an earlier one.
+- **It fails only after other tests:** run it alone, then after each of the others by turns (`-run 'TestThat|TestThis'`), before believing in chance.
+- **Wrong value:** a test with the inputs that matter and `t.Logf` is usually quicker than a debugger. Go's own debugger is Delve (`dlv test`).
+
+With Ebitengine, all seen in one port:
+
+- **The game ends by itself** on a computer without a sound device: Ebitengine's `audio` returns the error from the game's loop. The kit's Go stack plays on Oto with a mixer of its own instead.
+- **Colors are too strong on a Mac:** ask for sRGB (`RunGameOptions.ColorSpace`).
+- **The picture stands still although the game goes on:** macOS gives a window that is covered no new pictures. Look at the state or the log before looking for a hang.
+- **No window in Wine on a Mac:** Wine has no Direct3D there that Ebitengine can use. Let the tests on the Mac drive the Windows program and draw for it (`headless`), and look at the window on a real Windows.
+- **A panic, "cannot be called before the game starts":** a test read a point of an image before its hidden window was there.
+
+In both:
+
+- **No debugger at hand:** log at the boundary (with `SDL_Log` in an SDL program, `log` in Go) or with the test framework's own (Catch2's `INFO`/`CAPTURE`, `t.Logf`), before the operation that fails, with the inputs that matter. A Windows program built without a console writes its log nowhere. Remove the logging before the commit.
 - **Port differs from the original:** find the first value that differs. Compare the same function's inputs and outputs in the port and in the original (a trace or a capture, the board says which exist), then walk back from there.
 
 ## Red Flags - STOP and Follow Process

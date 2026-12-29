@@ -70,7 +70,7 @@ func newGame(options Options) *game {
 func (g *game) Update() error {
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
 		g.clicked = image.Pt(ebiten.CursorPosition())
-		g.sound.Play(testTone)
+		g.sound.Play(testTone, false)
 	}
 	g.updates++
 	if g.updates%updatesPerStep == 0 {

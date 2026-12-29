@@ -79,7 +79,14 @@ python3 -I <this skill's folder>/init.py <folder> --stack cpp-sdl3 --id-prefix c
 
 - **`go-ebitengine`:** Go and Ebitengine, for a game of flat pictures. A window with a loop of fixed steps, a test harness that plays the game without a window (updates, clicks, pictures), sound on Oto with a mixer of its own, because Ebitengine's ends the game when the computer has no sound device, and a check that keeps the rules free of decimals, clocks and files. Windows and Linux programs are built on any system without a C compiler, the Mac's app on a Mac; the full check also runs the tests in Wine and in a Linux container, names what it couldn't run, and refuses an outdated list of licenses. It comes from a port that is under way.
 
-Run it without `--dry-run`, then `scripts/setup.sh` again for the new tools, `scripts/check.sh` in full, and start the program once: with `cpp-sdl3` a blue window whose color changes, with `go-ebitengine` colored bars and a white marker that moves, and a tone for a click. Put each library into `THIRD-PARTY-LICENSES.md` with its license's text (with `go-ebitengine`, before the full check: `go -C tools build -o ../build/ ./licenses && build/licenses write THIRD-PARTY-LICENSES.md ./cmd/game`), fill in the "not yet" parts of `docs/dev.md`, "For the shared skills", and add the decision to `docs/decisions.md`.
+How to choose, when the user hasn't:
+
+- **What does the game draw?** Models and a camera need SDL's GPU API: `cpp-sdl3`. Flat pictures, texts and sprites need neither shaders nor a third dimension: both can do it, and `go-ebitengine` with less code.
+- **How do its rules count?** In whole numbers they give the same game everywhere in either language. With decimals the original's rounding has to be kept, and Go rounds differently on arm64 and amd64 (the `simulation-tests` skill): that speaks for `cpp-sdl3`.
+- **Where shall it run, and who builds it?** Go builds for macOS, Windows and Linux from any of them with nothing but Go (the Mac's app on a Mac). C++ needs a compiler for each. For phones, only the C++ stack has been taken there by a port.
+- **Who will read the code?** A port is read more often than written. When the choice is open, write the same small piece of the game in each candidate, compare it with the original, and let the user read them.
+
+Run it without `--dry-run`, then `scripts/setup.sh` again for the new tools, `scripts/check.sh` in full, and start the program once: with `cpp-sdl3` a blue window whose color changes, with `go-ebitengine` colored bars and a white marker that moves, and a tone for a click. Put each library into `THIRD-PARTY-LICENSES.md` with its license's text (with `go-ebitengine`, before the full check: `go -C tools build -o ../build/ ./licenses && build/licenses write THIRD-PARTY-LICENSES.md src ./cmd/game`), fill in the "not yet" parts of `docs/dev.md`, "For the shared skills", and add the decision to `docs/decisions.md`.
 
 What `cpp-sdl3` doesn't bring, because a port needs it only in a later phase: the player's build scripts (`build.sh`, `build.ps1`), iPhone and iPad, Android, SDL's GPU API with shaders, the comparison of builds, and the changes to SDL itself.
 

@@ -5,7 +5,7 @@
 # computer's processor: arm64 on a Mac of today, amd64 on most others.
 #
 #   LINUX_ARCH=arm64 scripts/build.sh linux && scripts/linux.sh build/linux/@SHORT@
-#   GOOS=linux go test -exec "$PWD/scripts/linux.sh" ./...
+#   GOOS=linux GOTMPDIR="$PWD/build/tmp" go -C src test -exec "$PWD/scripts/linux.sh" ./...
 set -euo pipefail
 
 if (($# == 0)); then

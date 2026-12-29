@@ -2,16 +2,6 @@ module @SHORT@
 
 go 1.27.5
 
-// What builds leave behind, and the player's files.
-ignore (
-	./analysis
-	./build
-	./captures
-	./extracted
-	./originals
-	./private
-)
-
 require (
 	github.com/ebitengine/oto/v3 v3.5.1
 	github.com/hajimehoshi/ebiten/v2 v2.10.7

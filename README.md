@@ -10,7 +10,7 @@ Skills for porting games from their original binaries. It is a Claude Code plugi
 | `port-function` | porting one function of the original: decompile it with REA, rewrite it, test it |
 | `feel-check` | comparing how the port plays with the original, on a measured feel list |
 | `simulation-tests` | whole played games, fingerprints, the same bits on every platform, references from the original's code in an emulator |
-| `gpu-shaders` | shaders and pipelines with SDL3's GPU API |
+| `gpu-shaders` | shaders and pipelines with SDL3's GPU API; a port that draws with Ebitengine doesn't need it |
 | `git-commit` | Conventional Commits on a task branch, when the user says |
 | `review` | a change reviewed by Codex, Kimi and a Claude sub-agent at once, each finding verified against the code and the original |
 | `verification-before-completion` | no claim of done without fresh evidence |
@@ -64,9 +64,9 @@ The skills hold the method; each project's own facts are in its notes. Its `AGEN
 - **workon and wrapup:** the definition of done, the task branches and the board's form (in the ports, `AGENTS.md`, "Work"), and the local notes that say which machines may be used.
 - **port-function:** the original program and where the player's copy is unpacked, the git-ignored folder for analysis, where each kind of code goes, the comment that names an address, the docs for lasting facts about the original.
 - **feel-check:** where the feel list is, with its methods and tolerances, and the command that measures the port.
-- **simulation-tests:** the game, fingerprint, runner and script classes, the recorded game, the script that compares builds, the local references from the original and the tools that make them.
+- **simulation-tests:** the game, the fingerprint, the runner and the script of controls, the recorded game, the script that compares builds, the local references from the original and the tools that make them.
 - **gpu-shaders:** the shader folder, the compile script, how to look at a picture and through Vulkan, the game's axes, its own lessons.
-- **tdd and systematic-debugging:** the test framework and where a new test file is listed, the sanitizer build, the program's logging.
+- **tdd and systematic-debugging:** the test framework and where a new test file is listed, the sanitizer build or the race detector, the program's logging.
 
 ## Licenses
 

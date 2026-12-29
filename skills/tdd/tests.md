@@ -21,6 +21,19 @@ Characteristics:
 - Describes WHAT, not HOW
 - One logical assertion per test
 
+The same in Go, where the test is a function beside the code (`package game_test`, so that it sees only what others see):
+
+```go
+func TestAStalledFrameRunsAtMostTheTickCap(t *testing.T) {
+	timestep := game.NewTimestep(10*time.Millisecond, 5)
+	if got := timestep.Advance(2 * time.Second); got != 5 {
+		t.Errorf("%d ticks after a stall, want 5", got)
+	}
+}
+```
+
+The other examples are in C++; what they show holds in Go as well.
+
 ## Bad Tests
 
 **Implementation-detail tests**: Coupled to internal structure.
@@ -37,7 +50,7 @@ TEST_CASE("Advance stores the remainder in pending") {
 Red flags:
 
 - Mocking internal collaborators
-- Testing private members (friend test classes, `#define private public`)
+- Testing private members (in C++ friend test classes and `#define private public`; in Go a test inside the package that reaches for unexported fields where the exported functions would do)
 - Asserting on call counts/order
 - Test breaks when refactoring without behavior change
 - Test name describes HOW not WHAT

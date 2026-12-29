@@ -2,7 +2,7 @@
 
 Mock at **system boundaries** only. In this project those are:
 
-- SDL: the window, the GPU, input devices, audio
+- The platform layer (SDL, Ebitengine): the window, the GPU, input devices, audio
 - Time: the frame clock
 - The file system: the player's copy of the game, save files
 - Randomness
@@ -32,7 +32,7 @@ int FixedTimestep::Advance() {
 }
 ```
 
-The same goes for input (pass the frame's input state, not an SDL event queue) and for the game's files (pass bytes or a path, not a hard-coded location).
+The same goes for input (pass the frame's input state, not an event queue or a call to `ebiten.IsKeyPressed`) and for the game's files (pass bytes or a path, not a hard-coded location).
 
 ### 2. Keep each boundary narrow
 
@@ -54,6 +54,17 @@ public:
   virtual std::vector<std::byte> Read(std::string_view kind,
                                       std::string_view name) = 0;
 };
+```
+
+In Go the side that uses the boundary declares the interface, only as large as its own need, and the real type fits without knowing of it:
+
+```go
+// In the package that shows a video. The real one is the sound's voice; a test's
+// has a clock that is set by hand, and can be lost in the middle.
+type soundTrack interface {
+	IsPlaying() bool
+	Position() time.Duration
+}
 ```
 
 The narrow approach means:

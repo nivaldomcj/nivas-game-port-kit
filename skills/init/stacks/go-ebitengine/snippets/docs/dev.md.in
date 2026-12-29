@@ -1,21 +1,23 @@
-You need [Go](https://go.dev/dl/) (Homebrew: `go`); if yours isn't the version in `go.mod`, Go fetches that one itself. `scripts/setup.sh` downloads the modules.
+You need [Go](https://go.dev/dl/) (Homebrew: `go`); if yours isn't the version in `src/go.mod`, Go fetches that one itself. `scripts/setup.sh` downloads the modules.
 
 ```sh
 scripts/build.sh            # for this system
 scripts/build.sh windows    # or macos, linux
 ```
 
-This makes `build/@TITLE@.app`, `build/windows/@SHORT@.exe` and `build/linux/@SHORT@`. Windows and Linux can be built on any system, the app only on a Mac. While working, `go run ./cmd/game` is enough. So far the game shows colored bars, a marker that moves with each step, and a mark and a tone for a click.
+This makes `build/@TITLE@.app`, `build/windows/@SHORT@.exe` and `build/linux/@SHORT@`. Windows and Linux can be built on any system, the app only on a Mac. While working, `go -C src run ./cmd/game` is enough; it starts the game in `src/`, so a file you name for it needs its whole path. So far the game shows colored bars, a marker that moves with each step, and a mark and a tone for a click.
 
-Tests drive the game without a window, through the package `headless`: `app/app_test.go` shows how. The pictures are still drawn by the graphics processor.
+Tests drive the game without a window, through the package `headless`: `src/app/app_test.go` shows how. The pictures are still drawn by the graphics processor.
 
 On Linux a player needs `libx11-6`, `libgl1` and `libglx-mesa0` (names of Debian and Ubuntu), and for pointer, several screens and sound without PulseAudio also `libxcursor1`, `libxi6`, `libxinerama1`, `libxrandr2`, `libxrender1` and `libasound2t64`.
 
 ```sh
-go test ./...                              # here
-go test -race ./app -run Colors -count=1   # one test, with the race detector, again
+go -C src test -count=1 ./...                     # here
+go -C src test -count=1 -race ./app -run Colors   # one test, with the race detector
 ```
+
+`-count=1` runs a test again that has passed before: Go remembers the result, and doesn't notice when a file outside of `src/` has changed.
 
 The full check also runs the tests for Windows in Wine (`scripts/wine.sh`; Homebrew: `wine-stable`) and for Linux in a container (`scripts/linux.sh`, with Docker), and names in its last line what it couldn't run. Except on a Mac, the race detector needs a C compiler; on Linux without a screen the tests need `xvfb-run`. Wine has no Direct3D that Ebitengine can use, at least on a Mac, so no window opens there: the Mac's tests drive the Windows program and draw for it.
 
-A new library is added with `go get`, and then `build/licenses write THIRD-PARTY-LICENSES.md ./cmd/game` brings the licenses up to date (`scripts/check.sh` builds that tool).
+A new library is added with `go -C src get`, and then `build/licenses write THIRD-PARTY-LICENSES.md src ./cmd/game` brings the licenses up to date (`scripts/check.sh` builds that tool).

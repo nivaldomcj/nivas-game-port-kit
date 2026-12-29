@@ -3,7 +3,7 @@
 # build/wine, without windows and without Wine's own messages.
 #
 #   scripts/wine.sh <program.exe> [its arguments]
-#   GOOS=windows GOARCH=amd64 go test -exec "$PWD/scripts/wine.sh" ./...
+#   GOOS=windows GOARCH=amd64 go -C src test -exec "$PWD/scripts/wine.sh" ./sound
 set -euo pipefail
 
 if ! command -v wine >/dev/null; then

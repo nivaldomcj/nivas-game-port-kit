@@ -10,9 +10,9 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 # The program knows its title. A slash in it is a colon in a file's name.
-title=$(sed -n 's/^const Title = "\(.*\)"$/\1/p' app/app.go)
+title=$(sed -n 's/^const Title = "\(.*\)"$/\1/p' src/app/app.go)
 if [[ -z $title ]]; then
-  echo "build.sh: no line 'const Title = \"...\"' in app/app.go" >&2
+  echo "build.sh: no line 'const Title = \"...\"' in src/app/app.go" >&2
   exit 1
 fi
 readonly VERSION=0.1
@@ -27,14 +27,14 @@ case ${1:-$(uname)} in
     ;;
 esac
 
-# Exactly the version in go.mod, also where a newer one is installed.
-GOTOOLCHAIN=go$(sed -n 's/^go //p' go.mod)
+# Exactly the version in src/go.mod, also where a newer one is installed.
+GOTOOLCHAIN=go$(sed -n 's/^go //p' src/go.mod)
 export GOTOOLCHAIN
 
 # No C, so that every system can build for the others.
 build() {
-  CGO_ENABLED=0 GOOS=$1 GOARCH=$2 go build -trimpath -ldflags="-s -w ${4:-}" \
-    -o "$3" ./cmd/game
+  CGO_ENABLED=0 GOOS=$1 GOARCH=$2 go -C src build -trimpath \
+    -ldflags="-s -w ${4:-}" -o "$PWD/$3" ./cmd/game
 }
 
 # What macOS wants to know of an app. The names come from here, not from the
@@ -61,24 +61,35 @@ infoPlist() {
 END
 }
 
+# All is made in a folder of its own and takes the old one's place only when it
+# is whole: a build that fails leaves the last one that worked.
+mkdir -p build
+new=$(mktemp -d build/new-XXXXXX)
+trap 'rm -rf "$new"' EXIT
 case $system in
   darwin)
-    app="build/${title//\//:}.app"
-    rm -rf "$app"
-    mkdir -p "$app/Contents/MacOS"
-    infoPlist >"$app/Contents/Info.plist"
-    build darwin "$(go env GOHOSTARCH)" "$app/Contents/MacOS/@SHORT@"
+    result="build/${title//\//:}.app"
+    mkdir -p "$new/it/Contents/MacOS"
+    infoPlist >"$new/it/Contents/Info.plist"
+    build darwin "$(go env GOHOSTARCH)" "$new/it/Contents/MacOS/@SHORT@"
     # A signature of no one: enough for the Mac that built it.
-    codesign --force --sign - "$app"
-    echo "$app"
+    codesign --force --sign - "$new/it"
     ;;
   windows)
     # -H=windowsgui: no console window beside the game's.
-    build windows amd64 build/windows/@SHORT@.exe -H=windowsgui
-    echo build/windows/@SHORT@.exe
+    result=build/windows/@SHORT@.exe
+    build windows amd64 "$new/it" -H=windowsgui
     ;;
   linux)
-    build linux "${LINUX_ARCH:-amd64}" build/linux/@SHORT@
-    echo build/linux/@SHORT@
+    result=build/linux/@SHORT@
+    build linux "${LINUX_ARCH:-amd64}" "$new/it"
     ;;
 esac
+# The app is a folder, and mv would put the new one inside. What lies beside a
+# program, such as saved games, stays.
+if [[ $system == darwin ]]; then
+  rm -rf "$result"
+fi
+mkdir -p "$(dirname "$result")"
+mv -f "$new/it" "$result"
+echo "$result"

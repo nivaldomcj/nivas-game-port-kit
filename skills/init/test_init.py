@@ -268,8 +268,13 @@ class InitTest(unittest.TestCase):
             text = (self.port / name).read_text(encoding="utf-8")
             self.assertNotIn("port:stack", text, name)
         self.assertIn(
-            "module tg\n", (self.port / "go.mod").read_text(encoding="utf-8")
+            "module tg\n",
+            (self.port / "src/go.mod").read_text(encoding="utf-8"),
         )
+        # All source of the game is in src/, that of the tools in tools/.
+        for name in files_of(self.port):
+            if name.endswith((".go", "go.mod", "go.sum")):
+                self.assertRegex(name, r"^(src|tools)/")
         self.assertIn(
             "com.example.tg",
             (self.port / "scripts/build.sh").read_text(encoding="utf-8"),

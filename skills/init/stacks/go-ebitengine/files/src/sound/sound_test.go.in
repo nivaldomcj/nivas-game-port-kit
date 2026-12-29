@@ -32,23 +32,62 @@ func TestNothingPlayedIsSilence(t *testing.T) {
 	}
 }
 
+// start plays on an output whose device has read before.
+func start(t *testing.T, d *device, samples []float32, repeats bool) *Voice {
+	t.Helper()
+	if d.output == nil {
+		d.output = open(opener(d, nil))
+		heard(t, d.source, channels)
+	}
+	return d.output.Play(samples, repeats)
+}
+
+func TestAVoiceRepeatsWithoutAGap(t *testing.T) {
+	var d device
+	voice := start(t, &d, []float32{0.25, 0.5, 0.75, 1}, true)
+	if got := heard(t, d.source, 10); !slices.Equal(got, []float32{0.25, 0.5, 0.75, 1, 0.25, 0.5, 0.75, 1, 0.25, 0.5}) {
+		t.Error(got)
+	}
+	voice.SetVolume(0.5)
+	if got := heard(t, d.source, 2); !slices.Equal(got, []float32{0.375, 0.5}) {
+		t.Error("half as loud:", got)
+	}
+	voice.Stop()
+	if got := heard(t, d.source, 2); !slices.Equal(got, []float32{0, 0}) || voice.IsPlaying() {
+		t.Error("stopped:", got)
+	}
+}
+
+func TestAVoiceKnowsWhereItIs(t *testing.T) {
+	var d device
+	voice := start(t, &d, make([]float32, channels*SampleRate/10), true)
+	if got := voice.Position(); got != 0 {
+		t.Error("at the start:", got)
+	}
+	heard(t, d.source, channels*SampleRate/4)
+	// 40 ms of the 250 are still on their way through the device.
+	if got := voice.Position(); got != 210*time.Millisecond || !voice.IsPlaying() {
+		t.Error("after a quarter of a second:", got)
+	}
+}
+
 func TestVoicesAddUpAndEnd(t *testing.T) {
-	var m mixer
-	m.play([]float32{0.25, 0.5, 0.25, 0.5})
-	if got := heard(t, &m, 2); !slices.Equal(got, []float32{0.25, 0.5}) {
+	var d device
+	start(t, &d, []float32{0.25, 0.5, 0.25, 0.5}, false)
+	if got := heard(t, d.source, 2); !slices.Equal(got, []float32{0.25, 0.5}) {
 		t.Error("one voice:", got)
 	}
-	m.play([]float32{0.125, 0.125, 0.125, 0.125})
-	if got := heard(t, &m, 6); !slices.Equal(got, []float32{0.375, 0.625, 0.125, 0.125, 0, 0}) {
+	start(t, &d, []float32{0.125, 0.125, 0.125, 0.125}, false)
+	if got := heard(t, d.source, 6); !slices.Equal(got, []float32{0.375, 0.625, 0.125, 0.125, 0, 0}) {
 		t.Error("two voices, then none:", got)
 	}
 }
 
 func TestLoudVoicesStayInRange(t *testing.T) {
-	var m mixer
-	m.play([]float32{0.75, -0.75})
-	m.play([]float32{0.75, -0.75})
-	if got := heard(t, &m, 2); !slices.Equal(got, []float32{1, -1}) {
+	var d device
+	start(t, &d, []float32{0.75, -0.75}, false)
+	start(t, &d, []float32{0.75, -0.75}, false)
+	if got := heard(t, d.source, 2); !slices.Equal(got, []float32{1, -1}) {
 		t.Error(got)
 	}
 }
@@ -56,6 +95,7 @@ func TestLoudVoicesStayInRange(t *testing.T) {
 type device struct {
 	err    error
 	source io.Reader
+	output *Output // for start
 }
 
 func (d *device) Err() error { return d.err }
@@ -82,7 +122,7 @@ func TestPlayingGoesToTheDevice(t *testing.T) {
 	if !output.HasDevice() {
 		t.Error("the device isn't seen")
 	}
-	output.Play([]float32{0.5, 0.5})
+	output.Play([]float32{0.5, 0.5}, false)
 	if got := heard(t, d.source, 2); !slices.Equal(got, []float32{0.5, 0.5}) {
 		t.Error(got)
 	}
@@ -108,7 +148,7 @@ func TestTheGameGoesOnWithoutADevice(t *testing.T) {
 		if output.HasDevice() {
 			t.Errorf("%s: a device is seen", name)
 		}
-		output.Play([]float32{0.5, 0.5})
+		output.Play([]float32{0.5, 0.5}, false)
 		// Or all would be heard at once when the device comes back.
 		if n := len(output.mixer.voices); n != 0 {
 			t.Errorf("%s: %d voices wait for it", name, n)
@@ -116,6 +156,48 @@ func TestTheGameGoesOnWithoutADevice(t *testing.T) {
 	}
 	if err := open(opener(nil, missing)).Problem(); err != missing {
 		t.Error("the reason is lost:", err)
+	}
+}
+
+func TestAVoiceEndsWhenItsDeviceIsLost(t *testing.T) {
+	for name, lose := range map[string]func(*device){
+		"with an error": func(d *device) { d.err = errors.New("unplugged") },
+		"without one":   func(d *device) { d.output.mixer.lastRead = time.Now().Add(-time.Minute) },
+	} {
+		var d device
+		voice := start(t, &d, []float32{0.5, 0.5}, true)
+		if !voice.IsPlaying() {
+			t.Fatalf("%s: it doesn't even begin", name)
+		}
+		lose(&d)
+		if voice.IsPlaying() {
+			t.Errorf("%s: it still plays", name)
+		}
+		// Nor does it go on when the device comes back.
+		d.err = nil
+		if got := heard(t, d.source, 2); !slices.Equal(got, []float32{0, 0}) || voice.IsPlaying() {
+			t.Errorf("%s: with the device back it plays %v", name, got)
+		}
+	}
+}
+
+func TestADeviceNeedsAMomentToOpen(t *testing.T) {
+	var d device
+	output := open(opener(&d, nil))
+	if !output.IsOpening() {
+		t.Error("it isn't waited for")
+	}
+	output.opened = output.opened.Add(-time.Minute)
+	if output.IsOpening() {
+		t.Error("it is waited for for ever")
+	}
+	output.opened = time.Now()
+	heard(t, d.source, channels)
+	if output.IsOpening() {
+		t.Error("it is there and still waited for")
+	}
+	if Silent().IsOpening() {
+		t.Error("none is wanted, and it is waited for")
 	}
 }
 
@@ -131,7 +213,7 @@ func TestThisComputersDevicePlaysInTime(t *testing.T) {
 	}
 	const length = 400 * time.Millisecond
 	start := time.Now()
-	output.Play(make([]float32, channels*SampleRate*int(length/time.Millisecond)/1000))
+	output.Play(make([]float32, channels*SampleRate*int(length/time.Millisecond)/1000), false)
 	isOver := func() bool {
 		output.mixer.mutex.Lock()
 		defer output.mixer.mutex.Unlock()

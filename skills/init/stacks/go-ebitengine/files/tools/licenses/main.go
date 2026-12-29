@@ -1,8 +1,8 @@
 // Licenses keeps the licenses of all that the game is built from in
 // THIRD-PARTY-LICENSES.md: Go itself and every module that ends up in the
-// program on one of the systems. It is run in the game's folder.
+// program on one of the systems.
 //
-//	licenses check|write <file> <package of the program>
+//	licenses check|write <file> <the module's folder> <package of the program>
 package main
 
 import (
@@ -29,20 +29,20 @@ const (
 var licenseName = regexp.MustCompile(`(?i)^(licen[sc]e|notice|copying|copyright)([._-].*)?$`)
 
 func main() {
-	if len(os.Args) != 4 || (os.Args[1] != "check" && os.Args[1] != "write") {
-		fmt.Fprintln(os.Stderr, "usage: licenses check|write <file> <package>")
+	if len(os.Args) != 5 || (os.Args[1] != "check" && os.Args[1] != "write") {
+		fmt.Fprintln(os.Stderr, "usage: licenses check|write <file> <module's folder> <package>")
 		os.Exit(2)
 	}
-	if err := run(os.Args[1] == "write", os.Args[2], os.Args[3]); err != nil {
+	if err := run(os.Args[1] == "write", os.Args[2], os.Args[3], os.Args[4]); err != nil {
 		fmt.Fprintln(os.Stderr, "licenses:", err)
 		os.Exit(1)
 	}
 }
 
-func run(isWriting bool, file, program string) error {
+func run(isWriting bool, file, module, program string) error {
 	// The list names Go's version: the one of the builds, not a newer one that
 	// may be installed.
-	version, err := goVersion("go.mod")
+	version, err := goVersion(filepath.Join(module, "go.mod"))
 	if err != nil {
 		return err
 	}
@@ -53,7 +53,7 @@ func run(isWriting bool, file, program string) error {
 	if err != nil {
 		return err
 	}
-	parts, err := partsOf(program)
+	parts, err := partsOf(module, program)
 	if err != nil {
 		return err
 	}
@@ -95,11 +95,12 @@ type part struct {
 	folders             map[string]bool
 }
 
-func partsOf(program string) ([]*part, error) {
+func partsOf(module, program string) ([]*part, error) {
 	parts := map[string]*part{}
 	for _, system := range systems {
 		name, processor, _ := strings.Cut(system, "/")
 		list := exec.Command("go", "list", "-deps", "-json=Dir,Module,Standard", program)
+		list.Dir = module
 		list.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS="+name, "GOARCH="+processor)
 		list.Stderr = os.Stderr
 		output, err := list.Output()
@@ -123,14 +124,16 @@ func partsOf(program string) ([]*part, error) {
 			if used.Standard || used.Module == nil || used.Module.Main {
 				continue
 			}
-			module := used.Module
-			if parts[module.Path] == nil {
-				parts[module.Path] = &part{module.Path, module.Version, module.Dir, map[string]bool{}}
+			from := used.Module
+			if parts[from.Path] == nil {
+				parts[from.Path] = &part{from.Path, from.Version, from.Dir, map[string]bool{}}
 			}
-			parts[module.Path].folders[used.Dir] = true
+			parts[from.Path].folders[used.Dir] = true
 		}
 	}
-	golang, err := exec.Command("go", "env", "GOROOT", "GOVERSION").Output()
+	environment := exec.Command("go", "env", "GOROOT", "GOVERSION")
+	environment.Dir = module
+	golang, err := environment.Output()
 	if err != nil {
 		return nil, err
 	}

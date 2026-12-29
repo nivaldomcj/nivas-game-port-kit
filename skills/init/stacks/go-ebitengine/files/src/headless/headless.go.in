@@ -47,6 +47,8 @@ func Main(m *testing.M, run func(endpoint string) error) {
 	// Drawing needs the main thread, so the tests take another one.
 	code := make(chan int, 1)
 	go func() {
+		// A test that reads an image back needs the window to be there.
+		_ = inHost(func() error { return nil })
 		code <- m.Run()
 		close(testsDone)
 	}()
@@ -186,6 +188,15 @@ func (g *Game) Update(updates int) {
 
 // UpdatesPerSecond is what the game asked for, after its first Update.
 func (g *Game) UpdatesPerSecond() int { return g.session.RequestedTPS() }
+
+// Tap presses a key for one update.
+func (g *Game) Tap(key ebiten.Key) {
+	g.t.Helper()
+	g.session.PressKey(key)
+	g.Update(1)
+	g.session.ReleaseKey(key)
+	g.Update(1)
+}
 
 // Move moves the pointer to a point of the window.
 func (g *Game) Move(x, y int) { g.session.MoveCursor(float64(x), float64(y)) }
