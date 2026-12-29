@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Runs a command in Linux, in a Docker container that sees this folder under
+# the same name: Ubuntu with what a player installs, and for the tests a
+# graphics processor made of software and a screen nobody sees. It has this
+# computer's processor: arm64 on a Mac of today, amd64 on most others.
+#
+#   LINUX_ARCH=arm64 scripts/build.sh linux && scripts/linux.sh build/linux/@SHORT@
+#   GOOS=linux go test -exec "$PWD/scripts/linux.sh" ./...
+set -euo pipefail
+
+if (($# == 0)); then
+  echo "usage: $0 <command> [its arguments]" >&2
+  exit 2
+fi
+if ! docker info >/dev/null 2>&1; then
+  echo "linux.sh: Docker isn't there or isn't running" >&2
+  exit 2
+fi
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+
+# The first line of packages is what the game needs, the second what makes it
+# better (pointer, several screens, sound), the third is for the tests.
+recipe="# Ubuntu 26.04.
+FROM ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y \
+  --no-install-recommends libx11-6 libgl1 libglx-mesa0 \
+  libxcursor1 libxi6 libxinerama1 libxrandr2 libxrender1 libasound2t64 \
+  xauth xvfb"
+# Another recipe makes another image.
+image=@REPO@-linux:$(shasum -a 256 <<<"$recipe" | cut -c1-12)
+if ! docker image inspect "$image" >/dev/null 2>&1; then
+  echo "linux.sh: making the Linux to run in, once: a minute or two" >&2
+  docker build --quiet --tag "$image" - <<<"$recipe" >&2
+fi
+exec docker run --rm --init --user "$(id -u):$(id -g)" --env HOME=/tmp \
+  --volume "$root:$root" --workdir "$PWD" "$image" xvfb-run -a "$@"

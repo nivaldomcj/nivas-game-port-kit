@@ -77,11 +77,13 @@ python3 -I <this skill's folder>/init.py <folder> --stack cpp-sdl3 --id-prefix c
 
 - **`cpp-sdl3`:** C++20 and SDL3 with CMake. A window that draws with SDL's 2D renderer, a fixed-tick clock with its tests, builds for macOS, Windows (also from a Mac) and Linux (also from a container), sanitizers and clang-tidy in the full check. It comes from a finished port.
 
-Run it without `--dry-run`, then `scripts/setup.sh` again for the new tools, `scripts/check.sh` in full, and start the program once: a blue window whose color changes. Put each library into `THIRD-PARTY-LICENSES.md` with its license's text, fill in the "not yet" parts of `docs/dev.md`, "For the shared skills", and add the decision to `docs/decisions.md`.
+- **`go-ebitengine`:** Go and Ebitengine, for a game of flat pictures. A window with a loop of fixed steps, a test harness that plays the game without a window (updates, clicks, pictures), sound on Oto with a mixer of its own, because Ebitengine's ends the game when the computer has no sound device, and a check that keeps the rules free of decimals, clocks and files. Windows and Linux programs are built on any system without a C compiler, the Mac's app on a Mac; the full check also runs the tests in Wine and in a Linux container, names what it couldn't run, and refuses an outdated list of licenses. It comes from a port that is under way.
 
-What it doesn't bring, because a port needs it only in a later phase: the player's build scripts (`build.sh`, `build.ps1`), iPhone and iPad, Android, SDL's GPU API with shaders, the comparison of builds, and the changes to SDL itself.
+Run it without `--dry-run`, then `scripts/setup.sh` again for the new tools, `scripts/check.sh` in full, and start the program once: with `cpp-sdl3` a blue window whose color changes, with `go-ebitengine` colored bars and a white marker that moves, and a tone for a click. Put each library into `THIRD-PARTY-LICENSES.md` with its license's text (with `go-ebitengine`, before the full check: `go -C tools build -o ../build/ ./licenses && build/licenses write THIRD-PARTY-LICENSES.md ./cmd/game`), fill in the "not yet" parts of `docs/dev.md`, "For the shared skills", and add the decision to `docs/decisions.md`.
 
-There is no other stack yet. For another language, write the port's own files by hand, following `scripts/check.sh`'s hooks (`scripts/stack.sh` with `stackLint` and `stackFull`), and bring them into the kit as `stacks/<name>` once they have proven themselves.
+What `cpp-sdl3` doesn't bring, because a port needs it only in a later phase: the player's build scripts (`build.sh`, `build.ps1`), iPhone and iPad, Android, SDL's GPU API with shaders, the comparison of builds, and the changes to SDL itself.
+
+For another language, write the port's own files by hand, following `scripts/check.sh`'s hooks (`scripts/stack.sh` with `stackLint` and `stackFull`), and bring them into the kit as `stacks/<name>` once they have proven themselves.
 
 ## Changing the templates
 

@@ -1,0 +1,15 @@
+// This is the port of @TITLE@.
+package main
+
+import (
+	"log"
+
+	"@SHORT@/app"
+)
+
+func main() {
+	log.SetFlags(0)
+	if err := app.Run(app.Options{}); err != nil {
+		log.Fatal("@SHORT@: ", err)
+	}
+}

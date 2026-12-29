@@ -1,0 +1,120 @@
+// Package app is the game's loop: it joins the rules, the screens and the
+// sound, and gives them their time.
+package app
+
+import (
+	"image"
+	"image/color"
+	"math"
+	"time"
+
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
+	"github.com/hajimehoshi/ebiten/v2/vector"
+
+	"@SHORT@/sound"
+)
+
+// Title is the game's name, as its window shows it. scripts/build.sh reads
+// this line.
+const Title = "@TITLE@"
+
+// The size the picture is drawn for: take the original's.
+const (
+	Width  = 640
+	Height = 480
+)
+
+// The game goes on in steps of a fixed length, 33 ms until the original's own
+// is known. Choose the updates so that a step is a whole number of them, such
+// as 100 a second and 4 for steps of 40 ms: then nothing is left over, and a
+// test counts steps exactly. More than 60 updates cost next to nothing.
+const (
+	updatesPerSecond = 60
+	updatesPerStep   = 2
+)
+
+// Options is how the game is started.
+type Options struct {
+	// Endpoint is where a test runs the game instead of in a window.
+	Endpoint string
+}
+
+// Run plays the game until its window is closed.
+func Run(options Options) error {
+	ebiten.SetWindowTitle(Title)
+	ebiten.SetWindowSize(Width, Height)
+	ebiten.SetTPS(updatesPerSecond)
+	return ebiten.RunGameWithOptions(newGame(options), &ebiten.RunGameOptions{
+		// Otherwise a Mac shows the colors stronger than they are.
+		ColorSpace:      ebiten.ColorSpaceSRGB,
+		VMGuestEndpoint: options.Endpoint,
+	})
+}
+
+type game struct {
+	updates int
+	steps   int
+	clicked image.Point
+	sound   *sound.Output
+}
+
+func newGame(options Options) *game {
+	g := &game{sound: sound.Silent()}
+	if options.Endpoint == "" {
+		g.sound = sound.Open()
+	}
+	return g
+}
+
+func (g *game) Update() error {
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		g.clicked = image.Pt(ebiten.CursorPosition())
+		g.sound.Play(testTone)
+	}
+	g.updates++
+	if g.updates%updatesPerStep == 0 {
+		g.step()
+	}
+	return nil
+}
+
+// step moves the game on by one step.
+func (g *game) step() { g.steps++ }
+
+func (g *game) Layout(int, int) (int, int) { return Width, Height }
+
+// Until there is something to show: colors that a test can measure, a marker
+// that moves with each step, and a mark and a tone for a click.
+var testColors = []color.RGBA{
+	{255, 0, 0, 255}, {0, 255, 0, 255}, {0, 0, 255, 255}, {255, 255, 0, 255},
+	{200, 100, 50, 255}, {50, 100, 200, 255}, {128, 128, 128, 255}, {0, 0, 0, 255},
+}
+
+func (g *game) Draw(screen *ebiten.Image) {
+	const barHeight, markerSize = 400, 8
+	barWidth := Width / len(testColors)
+	for i, c := range testColors {
+		vector.FillRect(screen, float32(i*barWidth), 0, float32(barWidth), barHeight, c, false)
+	}
+	x := g.steps * markerSize % Width
+	vector.FillRect(screen, float32(x), barHeight+32, markerSize, 2*markerSize, color.White, false)
+	if g.clicked != (image.Point{}) {
+		corner := g.clicked.Sub(image.Pt(markerSize/2, markerSize/2))
+		vector.FillRect(screen, float32(corner.X), float32(corner.Y), markerSize, markerSize, color.RGBA{255, 0, 255, 255}, false)
+	}
+}
+
+var testTone = tone(440, 200*time.Millisecond)
+
+func tone(hertz float64, length time.Duration) []float32 {
+	samples := make([]float32, 0, 2*sound.SampleRate*int(length/time.Millisecond)/1000)
+	for len(samples) < cap(samples) {
+		at := float64(len(samples)) / 2 / sound.SampleRate
+		// It fades out, so that its end doesn't click.
+		loud := 0.2 * (1 - float64(len(samples))/float64(cap(samples)))
+		value := float32(loud * math.Sin(2*math.Pi*hertz*at))
+		samples = append(samples, value, value)
+	}
+	return samples
+}

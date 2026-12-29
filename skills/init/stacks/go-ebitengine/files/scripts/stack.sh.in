@@ -1,0 +1,166 @@
+# shellcheck shell=bash
+# What scripts/check.sh does for Go, on top of what every port needs. It is
+# read by that script, whose step, onFiles, notRun, mode and JOBS it uses, and by
+# scripts/setup.sh.
+
+# Exactly the version in go.mod, also where a newer one is installed.
+GOTOOLCHAIN=go$(sed -n 's/^go //p' go.mod)
+export GOTOOLCHAIN
+# Test programs land here, where Linux in its container can see them.
+export GOTMPDIR=$PWD/build/tmp
+mkdir -p "$GOTMPDIR"
+
+# The packages whose tests run the game without a window.
+readonly HEADLESS='{{range .XTestImports}}{{if eq . "@SHORT@/headless"}}{{$.ImportPath}}{{end}}{{end}}'
+
+stackSetup() {
+  if ! command -v go >/dev/null; then
+    echo "setup: install Go first (https://go.dev/dl/, Homebrew: go)" >&2
+    exit 1
+  fi
+  go mod download
+  go -C tools mod download
+}
+
+goFormat() {
+  local wrong
+  wrong=$(onFiles '*.go' -- gofmt -l) || return
+  if [[ -n $wrong ]]; then
+    echo "not as gofmt writes it:" "$wrong" >&2
+    return 1
+  fi
+}
+
+stackLint() {
+  step "gofmt" goFormat
+  step "pure rules" pureRules
+}
+
+pureRules() {
+  go -C tools build -o ../build/ ./pure && build/pure @SHORT@/rules rules
+}
+
+# Runs steps side by side, each a name and a function, and then shows what
+# each one said, in their order.
+sideBySide() {
+  local logs names=() works=() running=() i
+  logs=$(mktemp -d)
+  while (($#)); do
+    names+=("$1")
+    works+=("$2")
+    shift 2
+  done
+  for i in "${!works[@]}"; do
+    # Two threads for each: more would only wait for each other.
+    GOFLAGS=-p=2 "${works[i]}" >"$logs/$i" 2>&1 &
+    running+=($!)
+  done
+  for i in "${!works[@]}"; do
+    step "${names[i]}" finished "${running[i]}" "$logs/$i" "${names[i]}"
+  done
+  rm -r "$logs"
+}
+
+# What a step returns that can't be run on this computer.
+readonly SKIPPED=77
+
+finished() {
+  local result=0
+  wait "$1" || result=$?
+  cat "$2"
+  if ((result == SKIPPED)); then
+    notRun+=("$3")
+    return 0
+  fi
+  return $result
+}
+
+stackFull() {
+  sideBySide \
+    "go vet, staticcheck" lintGo \
+    "licenses" checkLicenses \
+    "tests" testGo \
+    "tests of the tools" testTools \
+    "builds" buildAll
+  sideBySide \
+    "tests for Windows, in Wine" testWindows \
+    "tests for Linux, in its container" testLinux
+}
+
+lintGo() {
+  local system
+  for system in darwin windows linux; do
+    GOOS=$system CGO_ENABLED=0 go vet ./... || return
+  done
+  go -C tools vet ./... || return
+  go build -modfile=tools/go.mod -o build/staticcheck \
+    honnef.co/go/tools/cmd/staticcheck || return
+  for system in darwin windows linux; do
+    GOOS=$system CGO_ENABLED=0 build/staticcheck ./... || return
+  done
+}
+
+checkLicenses() {
+  go -C tools build -o ../build/ ./licenses &&
+    build/licenses check THIRD-PARTY-LICENSES.md ./cmd/game
+}
+
+testGo() {
+  local race=(-race) screen=()
+  if [[ $(uname) == Darwin ]]; then
+    # Every Mac has a sound device, so there the test of it can't be left out.
+    export @SHORT_UPPER@_HAS_SOUND=1
+  else
+    # Elsewhere than on a Mac the race detector needs a C compiler.
+    if ! command -v "$(go env CC)" >/dev/null; then
+      echo "without the race detector: no C compiler here"
+      race=()
+    fi
+    # The tests' hidden window needs a screen, which can be one nobody sees.
+    if [[ $(uname) == Linux && -z ${DISPLAY:-} ]]; then
+      screen=(xvfb-run -a)
+    fi
+  fi
+  ${screen[@]+"${screen[@]}"} go test ${race[@]+"${race[@]}"} ./...
+}
+
+testTools() {
+  go -C tools test ./...
+}
+
+buildAll() {
+  if [[ $(uname) == Darwin ]]; then
+    scripts/build.sh macos || return
+  fi
+  scripts/build.sh windows && scripts/build.sh linux
+}
+
+# Wine shows no window with Ebitengine, so there the Mac's tests drive the
+# Windows program and draw for it.
+testWindows() {
+  if ! command -v wine >/dev/null; then
+    echo "not run: no Wine here"
+    return $SKIPPED
+  fi
+  local headless package program
+  headless=$(go list -f "$HEADLESS" ./...) || return
+  # shellcheck disable=SC2046
+  GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go test \
+    -exec "'$PWD/scripts/wine.sh'" \
+    $(go list ./... | grep -vxF "$headless") || return
+  for package in $headless; do
+    program=build/windows/${package##*/}.test.exe
+    GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go test -c -o "$program" \
+      "$package" || return
+    @SHORT_UPPER@_HEADLESS_PROGRAM="$PWD/scripts/wine.sh"$'\n'"$PWD/$program" \
+      go test -count=1 "$package" || return
+  done
+}
+
+testLinux() {
+  if ! docker info >/dev/null 2>&1; then
+    echo "not run: no Docker here, or it isn't running"
+    return $SKIPPED
+  fi
+  GOOS=linux CGO_ENABLED=0 go test -exec "'$PWD/scripts/linux.sh'" ./...
+}

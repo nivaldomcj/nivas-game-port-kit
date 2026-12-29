@@ -381,7 +381,8 @@ def insert(writer: Writer, snippet: Path, name: str) -> None:
         writer.kept.append(name)
         return
     text = fill(snippet.read_text(encoding="utf-8"), writer.values, snippet)
-    lines[places[0] : places[0] + 1] = text.rstrip("\n").split("\n")
+    # An empty snippet only takes the marker away.
+    lines[places[0] : places[0] + 1] = text.splitlines()
     print(f"  edit   {name}")
     if not writer.dry:
         target.write_text("\n".join(lines), encoding="utf-8")

@@ -1,0 +1,238 @@
+// Package headless runs the game in tests, without a window: each game is a
+// process of its own that is given its updates and clicks and hands back its
+// pictures. It is Ebitengine's virtualization (exp/vmhost), which its authors
+// still call experimental, so only this package uses it.
+//
+// The pictures are drawn by the graphics processor, so a test needs what a
+// window needs: on Linux a screen, which can be one that nobody sees (Xvfb).
+package headless
+
+import (
+	"errors"
+	"fmt"
+	"image"
+	"image/color"
+	"net"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/exp/vmhost"
+)
+
+// Tells a copy of the test program that it is the game under test.
+const endpointVariable = "@SHORT_UPPER@_HEADLESS_ENDPOINT"
+
+// A command to start the game under test with, instead of this test program,
+// each of its words on a line: the same tests built for Windows, in Wine. That game needs no graphics of
+// its own, so the Mac draws for it.
+const programVariable = "@SHORT_UPPER@_HEADLESS_PROGRAM"
+
+// How long a game may take to start, or to answer.
+const patience = 20 * time.Second
+
+// Main runs the tests of a package, called by its TestMain. run is what the
+// games under test do: open the game at the endpoint instead of in a window.
+func Main(m *testing.M, run func(endpoint string) error) {
+	if endpoint := os.Getenv(endpointVariable); endpoint != "" {
+		if err := run(endpoint); err != nil {
+			fmt.Fprintln(os.Stderr, "the game under test:", err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
+	// Drawing needs the main thread, so the tests take another one.
+	code := make(chan int, 1)
+	go func() {
+		code <- m.Run()
+		close(testsDone)
+	}()
+	ebiten.SetWindowVisible(false)
+	options := ebiten.RunGameOptions{InitUnfocused: true, SkipTaskbar: true}
+	if err := ebiten.RunGameWithOptions(host{}, &options); err != nil {
+		fmt.Fprintln(os.Stderr, "headless:", err)
+		os.Exit(1)
+	}
+	select {
+	case result := <-code:
+		os.Exit(result)
+	default:
+		// Such as by the Dock or at the end of a session.
+		fmt.Fprintln(os.Stderr, "headless: the tests' hidden window was closed before they were done")
+		os.Exit(1)
+	}
+}
+
+var (
+	// What has to be done between two pictures of the host.
+	jobs      = make(chan func())
+	testsDone = make(chan struct{})
+)
+
+type host struct{}
+
+func (host) Update() error {
+	select {
+	case job := <-jobs:
+		job()
+		return nil
+	case <-testsDone:
+		return ebiten.Termination
+	}
+}
+
+func (host) Draw(*ebiten.Image) {}
+
+func (host) Layout(width, height int) (int, int) { return width, height }
+
+func inHost(job func() error) error {
+	done := make(chan error)
+	jobs <- func() { done <- job() }
+	return <-done
+}
+
+// A Game is one running game.
+type Game struct {
+	t             *testing.T
+	session       *vmhost.GuestSession
+	screen        *ebiten.Image
+	width, height int
+}
+
+// Start starts a game whose window would have the given size. It ends with
+// the test, and the test fails if it ends with an error.
+func Start(t *testing.T, width, height int) *Game {
+	t.Helper()
+	g := &Game{t: t, width: width, height: height}
+	g.check(g.connect())
+	g.check(inHost(func() error {
+		scale := ebiten.Monitor().DeviceScaleFactor()
+		g.screen = ebiten.NewImage(int(float64(width)*scale), int(float64(height)*scale))
+		return g.session.SetOutsideScreen(g.screen)
+	}))
+	return g
+}
+
+func (g *Game) connect() error {
+	// Not a socket with a file's name: Wine has none.
+	listener, err := net.ListenTCP("tcp", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+	endpoint, err := vmhost.EndpointURLFromAddr(listener.Addr())
+	if err != nil {
+		return err
+	}
+
+	program := []string{os.Args[0]}
+	if other := os.Getenv(programVariable); other != "" {
+		program = strings.Split(other, "\n")
+	}
+	process := exec.Command(program[0], program[1:]...)
+	process.Env = append(os.Environ(), endpointVariable+"="+endpoint)
+	process.Stderr = os.Stderr
+	if err := process.Start(); err != nil {
+		return err
+	}
+	g.t.Cleanup(func() { g.end(process) })
+
+	if err := listener.SetDeadline(time.Now().Add(patience)); err != nil {
+		return err
+	}
+	connection, err := listener.Accept()
+	if err != nil {
+		return err
+	}
+	g.session, err = vmhost.NewGuestSession(connection, &vmhost.NewGuestSessionOptions{IdleTimeout: patience})
+	return err
+}
+
+// end lets the game go: without its host it ends by itself.
+func (g *Game) end(process *exec.Cmd) {
+	if g.session != nil {
+		if err := inHost(g.session.Close); err != nil {
+			g.t.Error("closing the game:", err)
+		}
+	}
+	timer := time.AfterFunc(patience, func() { process.Process.Kill() })
+	defer timer.Stop()
+	if err := process.Wait(); err != nil {
+		g.t.Error("the game ended with", err)
+	}
+}
+
+func (g *Game) check(err error) {
+	g.t.Helper()
+	if err != nil {
+		g.t.Fatal("headless: ", err)
+	}
+}
+
+// Update lets the game do this many updates, as fast as it can.
+func (g *Game) Update(updates int) {
+	g.t.Helper()
+	g.check(inHost(func() error {
+		g.session.AdvanceTicks(updates)
+		if !g.session.WaitTicks() {
+			return g.ended()
+		}
+		return nil
+	}))
+}
+
+// UpdatesPerSecond is what the game asked for, after its first Update.
+func (g *Game) UpdatesPerSecond() int { return g.session.RequestedTPS() }
+
+// Move moves the pointer to a point of the window.
+func (g *Game) Move(x, y int) { g.session.MoveCursor(float64(x), float64(y)) }
+
+// Press holds the left button down at a point of the window.
+func (g *Game) Press(x, y int) {
+	g.Move(x, y)
+	g.session.PressMouseButton(ebiten.MouseButtonLeft)
+}
+
+// Release lets the left button go.
+func (g *Game) Release() { g.session.ReleaseMouseButton(ebiten.MouseButtonLeft) }
+
+// A Picture is what the window would show.
+type Picture struct {
+	points *image.RGBA
+	width  int
+}
+
+// At is the color in the middle of a point of the window, which can be
+// several of the screen's.
+func (p Picture) At(x, y int) color.RGBA {
+	scale := float64(p.points.Rect.Dx()) / float64(p.width)
+	return p.points.RGBAAt(int((float64(x)+0.5)*scale), int((float64(y)+0.5)*scale))
+}
+
+// Picture draws the game as it is now, after its first Update.
+func (g *Game) Picture() Picture {
+	g.t.Helper()
+	picture := Picture{image.NewRGBA(g.screen.Bounds()), g.width}
+	g.check(inHost(func() error {
+		g.session.AdvanceFrame()
+		if !g.session.WaitFrame() {
+			return g.ended()
+		}
+		if !g.session.CompositeFrame() {
+			return errors.New("the picture can't be put together")
+		}
+		g.screen.ReadPixels(picture.points.Pix)
+		return nil
+	}))
+	return picture
+}
+
+func (g *Game) ended() error {
+	if g.session.Err() == nil {
+		return errors.New("there is no picture before the first Update")
+	}
+	return fmt.Errorf("the game has ended: %w", g.session.Err())
+}

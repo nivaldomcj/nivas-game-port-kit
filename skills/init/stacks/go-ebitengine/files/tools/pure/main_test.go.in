@@ -1,0 +1,49 @@
+package main
+
+import (
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"strings"
+	"testing"
+)
+
+func TestImpureCodeIsFound(t *testing.T) {
+	for _, test := range []struct{ name, code, want string }{
+		{"whole numbers", `func half(n int) int { return n / 2 }`, ""},
+		{"a text", `func title(day int) string { return "day " + strconv.Itoa(day) }`, ""},
+		{"a list", `func sum(l []int) (s int) { for _, v := range l { s += v }; return s }`, ""},
+		{"a declared float", `var share float32`, "float32"},
+		{"a float nobody named", `var share = 1.5`, "float64"},
+		{"a float in between", `func f(a int) int { return int(float64(a) * 2) }`, "float64"},
+		{"a float in a struct", `type point struct { x float64 }`, "float64"},
+		{"the clock", `var now = time.Now()`, `imports "time"`},
+		{"files", `var data, _ = os.ReadFile("x")`, `imports "os"`},
+		{"Go's own random numbers", `var n = rand.Int()`, `imports "math/rand/v2"`},
+		{"the order of a map", `func any(m map[int]int) int { for k := range m { return k }; return 0 }`, "order of a map"},
+		{"the order of any map", `func f[M ~map[K]V, K comparable, V any](m M) { for range m {} }`, "order of a map"},
+		{"the order of a named kind of map", `type table interface { ~map[int]int }; func f[M table](m M) { for range m {} }`, "order of a map"},
+		{"a list of any kind", `func f[L ~[]E, E any](l L) { for range l {} }`, ""},
+		{"work side by side", `func f() { go f() }`, "goroutine"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			source := "package rules\n"
+			for _, path := range []string{"math/rand/v2", "os", "strconv", "time"} {
+				name := strings.TrimSuffix(path, "/v2")
+				if strings.Contains(test.code, name[strings.LastIndex(name, "/")+1:]+".") {
+					source += fmt.Sprintf("import %q\n", path)
+				}
+			}
+			files := token.NewFileSet()
+			file, err := parser.ParseFile(files, "example.go", source+test.code, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := strings.Join(impurities("@SHORT@/rules", files, []*ast.File{file}), "\n")
+			if (test.want == "") != (got == "") || !strings.Contains(got, test.want) {
+				t.Errorf("found %q, want %q", got, test.want)
+			}
+		})
+	}
+}

@@ -33,6 +33,8 @@ case "${1:-}" in
 esac
 
 failed=()
+# Steps that this computer couldn't run; scripts/stack.sh adds them.
+notRun=()
 step() {
   local name=$1
   shift
@@ -107,5 +109,9 @@ fi
 if ((${#failed[@]})); then
   echo "check: FAILED: ${failed[*]}" >&2
   exit 1
+fi
+if ((${#notRun[@]})); then
+  echo "check: passed, but NOT RUN here: ${notRun[*]}"
+  exit 0
 fi
 echo "check: all passed"

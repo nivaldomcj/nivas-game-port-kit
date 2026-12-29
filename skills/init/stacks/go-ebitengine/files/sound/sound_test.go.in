@@ -1,0 +1,159 @@
+package sound
+
+import (
+	"encoding/binary"
+	"errors"
+	"io"
+	"math"
+	"os"
+	"slices"
+	"testing"
+	"time"
+)
+
+// heard reads what the device would play next: left and right by turns.
+func heard(t *testing.T, from io.Reader, samples int) []float32 {
+	t.Helper()
+	data := make([]byte, 4*samples)
+	if _, err := io.ReadFull(from, data); err != nil {
+		t.Fatal(err)
+	}
+	values := make([]float32, samples)
+	for i := range values {
+		values[i] = math.Float32frombits(binary.LittleEndian.Uint32(data[4*i:]))
+	}
+	return values
+}
+
+func TestNothingPlayedIsSilence(t *testing.T) {
+	var m mixer
+	if got := heard(t, &m, 4); !slices.Equal(got, []float32{0, 0, 0, 0}) {
+		t.Error(got)
+	}
+}
+
+func TestVoicesAddUpAndEnd(t *testing.T) {
+	var m mixer
+	m.play([]float32{0.25, 0.5, 0.25, 0.5})
+	if got := heard(t, &m, 2); !slices.Equal(got, []float32{0.25, 0.5}) {
+		t.Error("one voice:", got)
+	}
+	m.play([]float32{0.125, 0.125, 0.125, 0.125})
+	if got := heard(t, &m, 6); !slices.Equal(got, []float32{0.375, 0.625, 0.125, 0.125, 0, 0}) {
+		t.Error("two voices, then none:", got)
+	}
+}
+
+func TestLoudVoicesStayInRange(t *testing.T) {
+	var m mixer
+	m.play([]float32{0.75, -0.75})
+	m.play([]float32{0.75, -0.75})
+	if got := heard(t, &m, 2); !slices.Equal(got, []float32{1, -1}) {
+		t.Error(got)
+	}
+}
+
+type device struct {
+	err    error
+	source io.Reader
+}
+
+func (d *device) Err() error { return d.err }
+
+func opener(d *device, err error) func(io.Reader) (backend, <-chan struct{}, error) {
+	return func(source io.Reader) (backend, <-chan struct{}, error) {
+		if err != nil {
+			return nil, nil, err
+		}
+		d.source = source
+		ready := make(chan struct{})
+		close(ready)
+		return d, ready, nil
+	}
+}
+
+func TestPlayingGoesToTheDevice(t *testing.T) {
+	var d device
+	output := open(opener(&d, nil))
+	if output.HasDevice() {
+		t.Error("a device is seen before it plays")
+	}
+	heard(t, d.source, 2)
+	if !output.HasDevice() {
+		t.Error("the device isn't seen")
+	}
+	output.Play([]float32{0.5, 0.5})
+	if got := heard(t, d.source, 2); !slices.Equal(got, []float32{0.5, 0.5}) {
+		t.Error(got)
+	}
+}
+
+func TestTheGameGoesOnWithoutADevice(t *testing.T) {
+	missing := errors.New("no device")
+	lost := device{}
+	losing := open(opener(&lost, nil))
+	heard(t, lost.source, 2)
+	lost.err = missing
+	// Oto waits, without an error, while a Mac's device can't be started.
+	var stuck device
+	waiting := open(opener(&stuck, nil))
+	heard(t, stuck.source, 2)
+	waiting.mixer.lastRead = waiting.mixer.lastRead.Add(-time.Minute)
+	for name, output := range map[string]*Output{
+		"none at the start": open(opener(nil, missing)),
+		"an error later":    losing,
+		"one that waits":    waiting,
+		"none wanted":       Silent(),
+	} {
+		if output.HasDevice() {
+			t.Errorf("%s: a device is seen", name)
+		}
+		output.Play([]float32{0.5, 0.5})
+		// Or all would be heard at once when the device comes back.
+		if n := len(output.mixer.voices); n != 0 {
+			t.Errorf("%s: %d voices wait for it", name, n)
+		}
+	}
+	if err := open(opener(nil, missing)).Problem(); err != missing {
+		t.Error("the reason is lost:", err)
+	}
+}
+
+// Plays silence on this computer's own device, so nobody hears the test.
+func TestThisComputersDevicePlaysInTime(t *testing.T) {
+	output := Open()
+	waitUntil(func() bool { return output.HasDevice() || output.Problem() != nil })
+	if !output.HasDevice() {
+		if os.Getenv("@SHORT_UPPER@_HAS_SOUND") != "" {
+			t.Fatal("the sound device doesn't play: ", output.Problem())
+		}
+		t.Skip("this computer has no sound device: ", output.Problem())
+	}
+	const length = 400 * time.Millisecond
+	start := time.Now()
+	output.Play(make([]float32, channels*SampleRate*int(length/time.Millisecond)/1000))
+	isOver := func() bool {
+		output.mixer.mutex.Lock()
+		defer output.mixer.mutex.Unlock()
+		return len(output.mixer.voices) == 0
+	}
+	if !waitUntil(isOver) {
+		t.Fatal("the device doesn't play")
+	}
+	// What is read ahead isn't heard yet, so it is over a little early.
+	took := time.Since(start)
+	t.Logf("%v of sound were taken in %v", length, took)
+	if took < length/2 || took > 2*length {
+		t.Errorf("%v of sound were taken in %v", length, took)
+	}
+}
+
+func waitUntil(isTrue func() bool) bool {
+	for range 1000 {
+		if isTrue() {
+			return true
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	return false
+}

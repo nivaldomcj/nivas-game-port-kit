@@ -1,0 +1,108 @@
+package app_test
+
+import (
+	"image"
+	"image/color"
+	"testing"
+
+	"@SHORT@/app"
+	"@SHORT@/headless"
+)
+
+func TestMain(m *testing.M) {
+	headless.Main(m, func(endpoint string) error {
+		return app.Run(app.Options{Endpoint: endpoint})
+	})
+}
+
+func start(t *testing.T) *headless.Game {
+	t.Helper()
+	return headless.Start(t, 640, 480)
+}
+
+// Until the original's own length is known: 30 steps a second.
+func TestAStepLastsAThirtiethOfASecond(t *testing.T) {
+	game := start(t)
+	game.Update(1)
+	updates := game.UpdatesPerSecond()
+	if updates%30 != 0 {
+		t.Fatalf("%d updates a second can't make 30 steps", updates)
+	}
+	perStep := updates / 30
+
+	// The marker on the test picture moves on by 8 points a step.
+	game.Update(perStep - 2)
+	if got := markerAt(game.Picture()); got != 0 {
+		t.Errorf("just before the first step the marker is at %d", got)
+	}
+	game.Update(1)
+	if got := markerAt(game.Picture()); got != 8 {
+		t.Errorf("after the first step the marker is at %d", got)
+	}
+	game.Update(9 * perStep)
+	if got := markerAt(game.Picture()); got != 80 {
+		t.Errorf("after ten steps the marker is at %d", got)
+	}
+}
+
+func TestAClickLandsWhereItWasMade(t *testing.T) {
+	game := start(t)
+	game.Update(1)
+	mark := color.RGBA{255, 0, 255, 255}
+	for _, at := range []image.Point{{100, 300}, {635, 5}, {4, 475}} {
+		if got := game.Picture().At(at.X, at.Y); got == mark {
+			t.Fatalf("%v is marked before the click", at)
+		}
+		game.Press(at.X, at.Y)
+		game.Update(1)
+		game.Release()
+		game.Update(1)
+		picture := game.Picture()
+		if got := picture.At(at.X, at.Y); got != mark {
+			t.Errorf("%v isn't marked after the click: %v", at, got)
+		}
+		if got := picture.At(at.X, (at.Y+20)%480); got == mark {
+			t.Errorf("a click at %v marks too much", at)
+		}
+	}
+}
+
+func TestAHeldButtonIsOneClick(t *testing.T) {
+	game := start(t)
+	game.Press(100, 300)
+	game.Update(1)
+	game.Move(200, 300)
+	game.Update(5)
+	if got := game.Picture().At(200, 300); got == (color.RGBA{255, 0, 255, 255}) {
+		t.Error("the mark follows a held button")
+	}
+}
+
+func markerAt(picture headless.Picture) int {
+	for x := range 640 {
+		if picture.At(x, 440) == (color.RGBA{255, 255, 255, 255}) {
+			return x
+		}
+	}
+	return -1
+}
+
+func TestTheColorsAreTheOnesAskedFor(t *testing.T) {
+	game := start(t)
+	game.Update(1)
+	picture := game.Picture()
+	for x, want := range map[int]color.RGBA{
+		40:  {255, 0, 0, 255},
+		120: {0, 255, 0, 255},
+		200: {0, 0, 255, 255},
+		280: {255, 255, 0, 255},
+		360: {200, 100, 50, 255},
+		440: {50, 100, 200, 255},
+		520: {128, 128, 128, 255},
+		600: {0, 0, 0, 255},
+	} {
+		if got := picture.At(x, 200); got != want {
+			t.Errorf("at %d: %v, want %v", x, got, want)
+		}
+	}
+}

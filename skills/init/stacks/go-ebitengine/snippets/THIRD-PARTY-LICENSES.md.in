@@ -1,0 +1,4 @@
+The program holds Go's own library and these modules, on one system or another. Their texts are taken from what the build really uses, for all systems together; `scripts/check.sh` refuses a list that is out of date, and `build/licenses write THIRD-PARTY-LICENSES.md ./cmd/game` writes it anew.
+
+<!-- Written by tools/licenses; change nothing by hand from here -->
+<!-- to here. -->

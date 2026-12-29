@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Builds the game into build/, for any of the three systems from any of them:
+# it needs nothing but Go. Only the Mac's app needs a Mac.
+#
+#   scripts/build.sh                   for this system
+#   scripts/build.sh macos | windows | linux
+#
+# build/<the title>.app, build/windows/@SHORT@.exe, build/linux/@SHORT@
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+# The program knows its title. A slash in it is a colon in a file's name.
+title=$(sed -n 's/^const Title = "\(.*\)"$/\1/p' app/app.go)
+if [[ -z $title ]]; then
+  echo "build.sh: no line 'const Title = \"...\"' in app/app.go" >&2
+  exit 1
+fi
+readonly VERSION=0.1
+
+case ${1:-$(uname)} in
+  macos | Darwin) system=darwin ;;
+  windows | MINGW* | MSYS*) system=windows ;;
+  linux | Linux) system=linux ;;
+  *)
+    echo "usage: $0 [macos | windows | linux]" >&2
+    exit 2
+    ;;
+esac
+
+# Exactly the version in go.mod, also where a newer one is installed.
+GOTOOLCHAIN=go$(sed -n 's/^go //p' go.mod)
+export GOTOOLCHAIN
+
+# No C, so that every system can build for the others.
+build() {
+  CGO_ENABLED=0 GOOS=$1 GOARCH=$2 go build -trimpath -ldflags="-s -w ${4:-}" \
+    -o "$3" ./cmd/game
+}
+
+# What macOS wants to know of an app. The names come from here, not from the
+# folder's: a colon in a file's name is a slash in the Finder.
+infoPlist() {
+  local name
+  name=$(sed 's/&/\&amp;/g; s/</\&lt;/g' <<<"$title")
+  cat <<END
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDisplayName</key><string>$name</string>
+  <key>CFBundleExecutable</key><string>@SHORT@</string>
+  <key>CFBundleIdentifier</key><string>@ID_PREFIX@.@SHORT@</string>
+  <key>CFBundleName</key><string>$name</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>$VERSION</string>
+  <key>CFBundleVersion</key><string>$VERSION</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.games</string>
+  <key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>
+END
+}
+
+case $system in
+  darwin)
+    app="build/${title//\//:}.app"
+    rm -rf "$app"
+    mkdir -p "$app/Contents/MacOS"
+    infoPlist >"$app/Contents/Info.plist"
+    build darwin "$(go env GOHOSTARCH)" "$app/Contents/MacOS/@SHORT@"
+    # A signature of no one: enough for the Mac that built it.
+    codesign --force --sign - "$app"
+    echo "$app"
+    ;;
+  windows)
+    # -H=windowsgui: no console window beside the game's.
+    build windows amd64 build/windows/@SHORT@.exe -H=windowsgui
+    echo build/windows/@SHORT@.exe
+    ;;
+  linux)
+    build linux "${LINUX_ARCH:-amd64}" build/linux/@SHORT@
+    echo build/linux/@SHORT@
+    ;;
+esac

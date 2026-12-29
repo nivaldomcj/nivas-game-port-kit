@@ -254,6 +254,27 @@ class InitTest(unittest.TestCase):
         )
         self.check_refused("has a stack already", "--stack=cpp-sdl3")
 
+    def test_the_go_stack_is_filled_in_too(self) -> None:
+        self.check_works(*USUAL)
+        said = self.check_works("--stack=go-ebitengine")
+        self.assertNotIn("KEPT", said)
+        self.check_all_filled_in()
+        for name in (
+            "AGENTS.md",
+            "THIRD-PARTY-LICENSES.md",
+            "docs/dev.md",
+            "pyproject.toml",
+        ):
+            text = (self.port / name).read_text(encoding="utf-8")
+            self.assertNotIn("port:stack", text, name)
+        self.assertIn(
+            "module tg\n", (self.port / "go.mod").read_text(encoding="utf-8")
+        )
+        self.assertIn(
+            "com.example.tg",
+            (self.port / "scripts/build.sh").read_text(encoding="utf-8"),
+        )
+
     def test_the_programs_identifier_is_the_players_own(self) -> None:
         self.check_works(*USUAL)
         for wrong in ("Com.Somebody", "com.some-body", "com..somebody", ""):
@@ -272,13 +293,15 @@ class InitTest(unittest.TestCase):
         self.assertIn('"com.example.tg"', title.read_text(encoding="utf-8"))
 
     def test_the_scripts_can_be_started(self) -> None:
-        self.check_works(*USUAL)
-        self.check_works("--stack=cpp-sdl3")
-        scripts = [*(self.port / "scripts").rglob("*")]
-        for script in scripts:
-            # Only read by check.sh, never started.
-            if script.is_file() and script.name != "stack.sh":
-                self.assertTrue(script.stat().st_mode & 0o100, script)
+        for stack in ("cpp-sdl3", "go-ebitengine"):
+            with self.subTest(stack):
+                self.port = self.home / stack
+                self.check_works(*USUAL)
+                self.check_works(f"--stack={stack}")
+                for script in (self.port / "scripts").rglob("*"):
+                    # Only read by the other scripts, never started.
+                    if script.is_file() and script.name != "stack.sh":
+                        self.assertTrue(script.stat().st_mode & 0o100, script)
 
     def test_a_text_without_the_mark_is_left_alone(self) -> None:
         self.check_works(*USUAL)
