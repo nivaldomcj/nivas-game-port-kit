@@ -1,0 +1,157 @@
+using @NAME@.Pure;
+
+namespace @NAME@.Tests.Tools;
+
+public class PurityCheckTest
+{
+    [Theory]
+    [InlineData(".Decimals", "counts in decimals")]
+    [InlineData(".SquareRoot", "uses decimals (Double)")]
+    [InlineData(".Money", "uses System.Decimal")]
+    [InlineData(".Clock", "uses System.DateTime")]
+    [InlineData(".Dice", "uses System.Random")]
+    [InlineData(".ReadsAFile", "uses System.IO.File")]
+    [InlineData(".Order", "uses System.Collections.Generic.Dictionary`2.GetEnumerator")]
+    [InlineData(".OrderOfASet", "uses System.Collections.Generic.HashSet`1")]
+    [InlineData(".OrderInATurn", "uses System.Collections.Generic.KeyValuePair`2")]
+    [InlineData(".Hash", "uses System.Object.GetHashCode")]
+    [InlineData(".Waits", "uses System.Threading.Thread")]
+    [InlineData(".LaterAsync", "uses System.Threading.Tasks.Task")]
+    [InlineData(".Sized", "uses System.IntPtr")]
+    [InlineData(".TurnInPlace", "uses the computer's own size of numbers")]
+    [InlineData(".HashOfAnother", "uses System.Collections.Generic.EqualityComparer`1.GetHashCode")]
+    [InlineData(".Room", "uses System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack")]
+    [InlineData(".LoadsCode", "uses System.Reflection.Assembly")]
+    [InlineData(".arc4random", "isn't written in C#")]
+    [InlineData("+Curve.Invoke", "uses decimals (Single)")]
+    [InlineData(".kept", "a static field that can change")]
+    [InlineData(".Count", "a static field that can change")]
+    [InlineData(".Seen", "a static list that can change")]
+    public void WhatRulesMustntDoIsNamed(string member, string complaint)
+    {
+        var said = PurityCheck.Of(typeof(PurityCheckTest).Assembly.Location, "@NAME@.Tests.Tools.PurityCheckTest+Wrong");
+        Assert.Contains(said, line => line.Contains($"Wrong{member}") && line.Contains(complaint));
+    }
+
+    [Fact]
+    public void WhatRulesDoIsLetThrough() =>
+        Assert.Empty(
+            PurityCheck.Of(typeof(PurityCheckTest).Assembly.Location, "@NAME@.Tests.Tools.PurityCheckTest+Right")
+        );
+
+    [Fact]
+    public void TheRulesArePure() => Assert.Empty(PurityCheck.Of(typeof(@NAME@.Rules.Step).Assembly.Location));
+
+#pragma warning disable CA1802, CA1823, CA2211, CA5392, CA5394, CS0169, IDE0051, SYSLIB1054 // They are wrong on purpose.
+    private static class Wrong
+    {
+        internal static readonly List<int> Seen = [];
+
+        internal static int kept = 1;
+
+        internal delegate float Curve(int a);
+
+        internal static int Count { get; set; }
+
+        [System.Runtime.InteropServices.DllImport("libc")]
+        internal static extern uint arc4random();
+
+        internal static nint Sized(nint a) => a;
+
+        internal static int TurnInPlace(int a) => (int)((nint)a << 40 >> 40);
+
+        internal static int HashOfAnother(string a) => EqualityComparer<string>.Default.GetHashCode(a);
+
+        internal static bool Room() =>
+            System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack();
+
+        internal static int LoadsCode() => System.Reflection.Assembly.LoadFrom("a").GetTypes().Length;
+
+        internal static int Decimals(int a) => (int)(a * 0.5f);
+
+        internal static int SquareRoot(int a) => (int)Math.Sqrt(a);
+
+        internal static bool Money(decimal a) => a > 1;
+
+        internal static int Clock() => DateTime.Now.Year;
+
+        internal static int Dice() => new Random().Next();
+
+        internal static bool ReadsAFile() => File.Exists("a");
+
+        internal static int Order(Dictionary<int, int> a)
+        {
+            var sum = 0;
+            foreach (var (key, _) in a)
+            {
+                sum = (sum * 3) + key;
+            }
+            return sum;
+        }
+
+        internal static int OrderOfASet(HashSet<int> a) => a.First();
+
+        internal static int OrderInATurn(Dictionary<int, int> a) => a.First().Key;
+
+        internal static int Hash(string a) => a.GetHashCode();
+
+        internal static void Waits() => Thread.Sleep(1);
+
+        internal static async Task LaterAsync() => await Task.Yield();
+    }
+
+    private static class Right
+    {
+        internal static readonly int[] Prices = [1, 2, 3];
+
+        internal sealed record Card(int Value, string Name);
+
+        internal readonly record struct Point(int X, int Y);
+
+        internal union Answer(Card, string);
+
+        internal delegate int Rule(int a);
+
+        internal static readonly string[] Names = ["a", "b"];
+
+        internal static IEnumerable<int> Each(int[] numbers)
+        {
+            foreach (var number in numbers)
+            {
+                yield return number;
+            }
+        }
+
+        internal static List<int> Lists(int a, int[] more)
+        {
+            List<int> list = [a, 2, 3, .. more];
+            list.AddRange(Each([a, 1]));
+            Action<int> add = list.Add;
+            add(a);
+            list.Sort((x, y) => x.CompareTo(y));
+            return list[1..];
+        }
+
+        internal static string Say(Answer answer) =>
+            answer switch
+            {
+                Card card => $"{card.Name}: {card.Value}",
+                string text => text,
+            };
+
+        internal static int Rules(List<Card> cards, Dictionary<string, int> prices)
+        {
+            var best = cards.Where(card => card.Value > 3).OrderBy(card => card.Value).FirstOrDefault();
+            if (best is null || !prices.TryGetValue(best.Name, out var price))
+            {
+                throw new InvalidOperationException("none");
+            }
+            foreach (var card in cards)
+            {
+                price = Math.Max(price, unchecked(card.Value * 7) >> 1);
+            }
+            return best == cards[^1] ? price : Prices.Sum() + new Point(1, 2).X;
+        }
+    }
+#pragma warning restore
+}

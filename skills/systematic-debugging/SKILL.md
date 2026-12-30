@@ -106,7 +106,7 @@ You MUST complete each phase before proceeding to the next.
    timeout 10 <build>/<program> 2>&1 | head -50
    ```
 
-   In Go the program itself says how it was built, and with which modules: `go version -m <program>`.
+   In Go the program itself says how it was built, and with which modules: `go version -m <program>`. In C#, `dotnet build -v:diag` shows every setting and command, and `dotnet package list --include-transitive` the packages.
 
    **This reveals:** Which layer fails (option set → configure ✓, configure → compile flags ✗)
 
@@ -246,9 +246,21 @@ With Ebitengine, all seen in one port:
 - **No window in Wine on a Mac:** Wine has no Direct3D there that Ebitengine can use. Let the tests on the Mac drive the Windows program and draw for it (`headless`), and look at the window on a real Windows.
 - **A panic, "cannot be called before the game starts":** a test read a point of an image before its hidden window was there.
 
-In both:
+In C#:
 
-- **No debugger at hand:** log at the boundary (with `SDL_Log` in an SDL program, `log` in Go) or with the test framework's own (Catch2's `INFO`/`CAPTURE`, `t.Logf`), before the operation that fails, with the inputs that matter. A Windows program built without a console writes its log nowhere. Remove the logging before the commit.
+- **Crash:** an exception that nobody catches prints its stack, with file and line where the program holds its debug information (`DebugType` `embedded`). One that leaves a function called by SDL ends the program at once.
+- **It hangs:** `dotnet tool exec -y dotnet-stack -- report -p <pid>` prints what every thread is doing, without installing anything.
+- **The build changed nothing:** `dotnet <file>.dll` starts what was built last; only `dotnet run` builds first.
+- **It works here, but the built app ends at its start:** what nobody seems to use is cut away (`PublishTrimmed`, and always on a real iPhone). Try the app as it is built for the player, not only `dotnet run`. Seen in one port: the code named nothing of iOS, so .NET's library for it was cut away, and the app ended before its first line, though the build said nothing.
+- **Slow on an iPhone:** without `-c Release` the code is read line by line there.
+
+With SDL3 on phones, seen in one port:
+
+- **The game goes on while a phone shows something else:** `SDL_EVENT_WILL_ENTER_BACKGROUND` and its like never come into the queue. SDL only calls those who watch for them (`SDL_AddEventWatch`). A test that pushes them into the queue by hand proves nothing, and SDL's event log shows them all the same.
+
+In all of them:
+
+- **No debugger at hand:** log at the boundary (with `SDL_Log` in an SDL program, `log` in Go, `Console.Error` in C#) or with the test framework's own (Catch2's `INFO`/`CAPTURE`, `t.Logf`), before the operation that fails, with the inputs that matter. A Windows program built without a console writes its log nowhere. Remove the logging before the commit.
 - **Port differs from the original:** find the first value that differs. Compare the same function's inputs and outputs in the port and in the original (a trace or a capture, the board says which exist), then walk back from there.
 
 ## Red Flags - STOP and Follow Process

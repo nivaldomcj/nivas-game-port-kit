@@ -1,0 +1,145 @@
+using System.Diagnostics;
+using @NAME@.App;
+using @NAME@.Rules;
+using SDL;
+using static SDL.SDL3;
+
+namespace @NAME@.Tests.App;
+
+/// <summary>
+/// The real window, only hidden: the system's own drawing, real time, and clicks that come from SDL. It has to
+/// belong to the main thread, so it is played by this same program, started once more.
+/// </summary>
+public class WindowTest
+{
+    private static readonly long TicksLength = 1_000_000_000 / Stopwatch.Frequency;
+
+    [Fact]
+    public async Task TheWindowShowsTheGame()
+    {
+        var start = new ProcessStartInfo(Environment.ProcessPath!)
+        {
+            RedirectStandardError = true,
+            RedirectStandardOutput = true,
+        };
+        if (Path.GetFileNameWithoutExtension(start.FileName) == "dotnet")
+        {
+            start.ArgumentList.Add(typeof(WindowTest).Assembly.Location);
+        }
+        start.ArgumentList.Add(Program.WithWindow);
+        using var program = Process.Start(start)!;
+        var said = program.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        var failed = program.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+        if (!program.WaitForExit(TimeSpan.FromSeconds(30)))
+        {
+            program.Kill();
+        }
+        TestContext.Current.SendDiagnosticMessage(await said);
+        Assert.True(program.ExitCode == 0, await failed);
+    }
+
+    /// <summary>The other program's part. What is wrong ends it with an exception.</summary>
+    internal static void Play()
+    {
+        // What can't be opened leaves nothing behind that would be in the next one's way.
+        SDL_SetHint(SDL_HINT_RENDER_DRIVER, "there is none");
+        Assert.Throws<InvalidOperationException>(() => new Window(WindowKind.Hidden));
+        Assert.Equal(default, SDL_WasInit(default));
+        SDL_ResetHint(SDL_HINT_RENDER_DRIVER);
+
+        using var window = new Window(WindowKind.Hidden);
+        var watch = Stopwatch.StartNew();
+        // The first pictures take longer, and a long one costs steps.
+        PlayFor(500, window);
+        var begin = window.Game.Steps;
+        var pictures = PlayFor(1000, window);
+        var steps = window.Game.Steps - begin;
+        Console.WriteLine($"drawn by {window.Canvas.Driver}, {pictures} pictures and {steps} steps in a second");
+        // The game is never ahead of the clock, but for the moment between the window's own and this one. How far
+        // behind it may be depends on how busy this computer is: StepClockTest counts exactly.
+        Assert.InRange(window.Game.Steps, 0, (watch.ElapsedTicks * TicksLength / Step.Nanoseconds) + 1);
+        Assert.InRange(steps, 1_000_000_000 / Step.Nanoseconds / 2, long.MaxValue);
+        Assert.NotEqual(-1, MarkerAt(window));
+
+        Assert.Equal(new Color(200, 100, 50), ColorAt(window, Canvas.Width * 9 / 16, Canvas.Height / 2));
+
+        Send(SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN, 100, 150);
+        window.Pass();
+        window.Game.Draw(window.Canvas);
+        var mark = new Color(255, 0, 255);
+        Assert.Equal(mark, ColorAt(window, 100, 150));
+
+        // As when a phone shows another app and comes back.
+        Tell(SDL_EventType.SDL_EVENT_WILL_ENTER_BACKGROUND);
+        window.Pass();
+        var before = window.Game.Steps;
+        PlayFor(300, window);
+        Assert.Equal(before, window.Game.Steps);
+        Tell(SDL_EventType.SDL_EVENT_DID_ENTER_FOREGROUND);
+        window.Pass();
+        Assert.InRange(window.Game.Steps, before, before + StepClock.MostAtOnce);
+        var back = window.Game.Steps;
+        PlayFor(300, window);
+        Assert.True(window.Game.Steps > back);
+
+        Assert.True(window.IsOpen);
+        Send(SDL_EventType.SDL_EVENT_QUIT);
+        window.Pass();
+        Assert.False(window.IsOpen);
+    }
+
+    /// <summary>Gives back how many pictures were drawn.</summary>
+    private static int PlayFor(int milliseconds, Window window)
+    {
+        var watch = Stopwatch.StartNew();
+        var pictures = 0;
+        for (; watch.ElapsedMilliseconds < milliseconds; pictures++)
+        {
+            window.Pass();
+        }
+        return pictures;
+    }
+
+    /// <summary>
+    /// What a phone says of the app itself never comes into SDL's queue: SDL only calls those who watch for it.
+    /// </summary>
+    private static void Tell(SDL_EventType what)
+    {
+        Send(what);
+        SDL_FlushEvent((uint)what);
+    }
+
+    private static unsafe void Send(SDL_EventType what, float x = 0, float y = 0)
+    {
+        var message = new SDL_Event { type = (uint)what };
+        if (what == SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN)
+        {
+            message.button.button = 1;
+            message.button.down = true;
+            message.button.x = x;
+            message.button.y = y;
+        }
+        Assert.True(SDL_PushEvent(&message));
+    }
+
+    /// <summary>What is seen at a point of the picture. The screen can have more points than that.</summary>
+    private static Color ColorAt(Window window, int x, int y)
+    {
+        var density = window.Canvas.Density;
+        return window.Canvas.ColorAt((int)(x * density), (int)(y * density));
+    }
+
+    private static int MarkerAt(Window window)
+    {
+        window.Game.Draw(window.Canvas);
+        // Reading from a graphics processor is slow, so only where the marker can be.
+        for (var x = 0; x < Canvas.Width; x += TestPicture.MarkerStep)
+        {
+            if (ColorAt(window, x, TestPicture.MarkerY) == new Color(255, 255, 255))
+            {
+                return x;
+            }
+        }
+        return -1;
+    }
+}

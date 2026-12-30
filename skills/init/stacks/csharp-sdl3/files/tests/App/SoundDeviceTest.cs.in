@@ -1,0 +1,69 @@
+using System.Runtime.InteropServices;
+using @NAME@.App;
+using static SDL.SDL3;
+
+namespace @NAME@.Tests.App;
+
+public sealed class SoundDeviceTest : IDisposable
+{
+    private readonly string file = Path.GetTempFileName();
+
+    public void Dispose()
+    {
+        SDL_ResetHint(SDL_HINT_AUDIO_DRIVER);
+        SDL_ResetHint(SDL_HINT_AUDIO_DISK_OUTPUT_FILE);
+        File.Delete(file);
+    }
+
+    /// <summary>SDL can write into a file what a sound card would get.</summary>
+    [Fact]
+    public async Task AClickIsHeard()
+    {
+        SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "disk");
+        SDL_SetHint(SDL_HINT_AUDIO_DISK_OUTPUT_FILE, file);
+        using (var device = SoundDevice.Open())
+        {
+            Assert.True(device.IsThere, SDL_GetError());
+            var game = new GameLoop(device);
+            game.Click(-1, -1);
+            await WriteAsync(100);
+            game.Click(Canvas.Width / 2, Canvas.Height / 2);
+            await WriteAsync(400);
+        }
+
+        // The left side of what was played, from its first sound to its last.
+        var played = MemoryMarshal.Cast<byte, float>(await ReadAsync()).ToArray();
+        var left = played.Where((_, i) => i % 2 == 0).ToArray();
+        var first = Array.FindIndex(left, sample => sample != 0);
+        var last = Array.FindLastIndex(left, sample => sample != 0);
+        Assert.True(first > SoundDevice.Rate / 20, "a click beside the picture was heard, or none at all");
+        var tone = left[first..(last + 1)];
+        Assert.InRange(tone.Length * 1000 / SoundDevice.Rate, TestTone.Milliseconds - 2, TestTone.Milliseconds);
+        Assert.InRange(tone.Max(), TestTone.Loudness * 0.95f, TestTone.Loudness);
+        var waves = tone.Zip(tone.Skip(1)).Count(pair => pair is { First: < 0, Second: >= 0 });
+        Assert.InRange(waves * 1000 / TestTone.Milliseconds, TestTone.Hertz - 10, TestTone.Hertz + 10);
+    }
+
+    [Fact]
+    public void WithoutADeviceTheGameGoesOn()
+    {
+        SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "there is none");
+        using var device = SoundDevice.Open();
+        Assert.False(device.IsThere);
+        new GameLoop(device).Click(Canvas.Width / 2, Canvas.Height / 2);
+    }
+
+    /// <summary>Waits until so much more is written, however long this computer takes for it.</summary>
+    private async Task WriteAsync(int milliseconds)
+    {
+        const int BytesForOne = 2 * sizeof(float) * SoundDevice.Rate / 1000;
+        var enough = new FileInfo(file).Length + (milliseconds * BytesForOne);
+        for (var i = 0; i < 1000 && new FileInfo(file).Length < enough; i++)
+        {
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
+        Assert.True(new FileInfo(file).Length >= enough, "SDL writes nothing");
+    }
+
+    private Task<byte[]> ReadAsync() => File.ReadAllBytesAsync(file, TestContext.Current.CancellationToken);
+}

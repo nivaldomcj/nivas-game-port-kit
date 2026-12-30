@@ -1,0 +1,4 @@
+namespace @NAME@.App;
+
+/// <summary>A color as sRGB, the way pictures are stored.</summary>
+public readonly record struct Color(byte Red, byte Green, byte Blue);

@@ -1,0 +1,24 @@
+namespace @NAME@.App;
+
+/// <summary>What a click sounds like until the game's own sounds are there.</summary>
+internal static class TestTone
+{
+    public const int Hertz = 440;
+    public const int Milliseconds = 200;
+    public const float Loudness = 0.2f;
+
+    public static readonly float[] Samples = Make();
+
+    private static float[] Make()
+    {
+        var samples = new float[2 * SoundDevice.Rate * Milliseconds / 1000];
+        for (var i = 0; i < samples.Length; i++)
+        {
+            var at = i / 2;
+            // It fades out, so that its end doesn't crack.
+            var loudness = Loudness * (1 - ((float)i / samples.Length));
+            samples[i] = loudness * MathF.Sin(MathF.Tau * Hertz * at / SoundDevice.Rate);
+        }
+        return samples;
+    }
+}

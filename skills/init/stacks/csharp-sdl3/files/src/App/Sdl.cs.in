@@ -1,0 +1,21 @@
+using SDL;
+using static SDL.SDL3;
+
+namespace @NAME@.App;
+
+/// <summary>SDL tells of an error by what a function gives back. Here it becomes an exception.</summary>
+internal static unsafe class Sdl
+{
+    public static T* Must<T>(T* pointer)
+        where T : unmanaged => pointer != null ? pointer : throw Failure();
+
+    public static void Must(SDLBool isDone)
+    {
+        if (!isDone)
+        {
+            throw Failure();
+        }
+    }
+
+    private static InvalidOperationException Failure() => new($"SDL: {SDL_GetError()}");
+}

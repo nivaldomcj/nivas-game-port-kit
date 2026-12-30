@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Runs a Windows program on a Mac, in Wine: with settings of its own in
+# build/wine, with windows that nobody sees and without Wine's own messages.
+#
+#   scripts/wine.sh build/windows/@SHORT@.exe
+set -euo pipefail
+
+if ! command -v wine >/dev/null; then
+  echo "wine.sh: install Wine: brew install --cask wine-stable" >&2
+  exit 2
+fi
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+export WINEPREFIX=$root/build/wine WINEDEBUG=${WINEDEBUG:--all} MVK_CONFIG_LOG_LEVEL=1
+# No web pages, for which Wine would ask to install something.
+export WINEDLLOVERRIDES="${WINEDLLOVERRIDES-mshtml=}"
+if [[ ! -d $WINEPREFIX ]]; then
+  # Made aside, so that a start that was interrupted doesn't count.
+  new=$WINEPREFIX-new
+  rm -rf "$new"
+  mkdir -p "$new"
+  # The driver without a screen: windows are real, but show nowhere.
+  WINEPREFIX=$new wine reg add 'HKCU\Software\Wine\Drivers' \
+    /v Graphics /d null /f >/dev/null
+  WINEPREFIX=$new wineserver -w
+  mv "$new" "$WINEPREFIX"
+fi
+exec wine "$@"

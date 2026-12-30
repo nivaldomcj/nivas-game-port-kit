@@ -1,0 +1,417 @@
+# shellcheck shell=bash
+# What scripts/check.sh does for C#, on top of what every port needs. It is
+# read by that script, whose step, listFiles, notRun and JOBS it uses, and by
+# the other scripts here.
+
+# Nothing is sent to Microsoft, and no certificate for web servers is made.
+export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+export DOTNET_GENERATE_ASPNET_CERTIFICATE=false
+
+# A value from global.json, such as workloadVersion.
+pinned() {
+  sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p" global.json
+}
+
+# The processor that a program for Linux is made for: this computer's own on
+# Linux, elsewhere Intel's, which most players have.
+linuxArch() {
+  if [[ -n ${LINUX_ARCH:-} ]]; then
+    echo "$LINUX_ARCH"
+  elif [[ $(uname -sm) == Linux\ a* ]]; then
+    echo arm64
+  else
+    echo x64
+  fi
+}
+
+stackSetup() {
+  if ! command -v dotnet >/dev/null; then
+    echo "setup: install .NET first (Homebrew: dotnet, or https://dot.net)" >&2
+    exit 1
+  fi
+  if ! dotnet --version >/dev/null 2>&1; then
+    echo "setup: this .NET isn't the one that global.json asks for:" >&2
+    dotnet --version >&2 || exit 1
+  fi
+  setupPhoneTools
+  dotnet tool restore
+  dotnet restore Game.slnx
+}
+
+# The tools for iPhone, iPad and Android, as the set that global.json names.
+# Without that set .NET builds nothing at all here. It doesn't find a set that
+# isn't there yet while global.json names it, so it is installed from a folder
+# without one.
+setupPhoneTools() {
+  local set tools=(android) empty result=0
+  set=$(pinned workloadVersion)
+  # A port that never goes to phones has no such number (docs/dev.md).
+  if [[ -z $set ]]; then
+    return
+  fi
+  if [[ $(uname) == Darwin ]]; then
+    tools+=(ios)
+  fi
+  if hasPhoneTools "${tools[@]}"; then
+    echo "setup: the phone tools $set are there"
+  else
+    echo "setup: getting the phone tools $set, about 6 GB unpacked"
+    empty=$(mktemp -d)
+    (cd "$empty" && dotnet workload install "${tools[@]}" --version "$set") || result=$?
+    rmdir "$empty"
+    if ((result)); then
+      cat >&2 <<END
+setup: the phone tools couldn't be installed. If .NET lies in a folder of the
+  system, as Microsoft's own installer puts it, run this once yourself, in a
+  folder without a global.json:
+  sudo dotnet workload install ${tools[*]} --version $set
+END
+      exit 1
+    fi
+  fi
+  if [[ $(uname) == Darwin ]]; then
+    fitsXcode || true # The other systems can be built all the same.
+  fi
+}
+
+hasPhoneTools() {
+  local list tool
+  # Fails when the set isn't there.
+  list=$(dotnet workload list 2>/dev/null) || return
+  for tool in "$@"; do
+    grep -q "^$tool " <<<"$list" || return
+  done
+}
+
+# Microsoft makes the iPhone tools for one version of Xcode each.
+fitsXcode() {
+  local wanted='' here version sdk packs
+  version=$(dotnet workload list | awk '$1 == "ios" { sub("/.*", "", $2); print $2 }')
+  # The tools lie in the home folder, or beside .NET itself.
+  sdk=$(dotnet --list-sdks | sed -n 's/.*\[\(.*\)\/sdk\]$/\1/p' | head -1)
+  for packs in ~/.dotnet/packs "$sdk/packs"; do
+    if compgen -G "$packs/Microsoft.iOS.Sdk.*/$version" >/dev/null; then
+      wanted=$(sed -n 's/.*<RecommendedXcodeVersion>\(.*\)<.*/\1/p' \
+        "$packs"/Microsoft.iOS.Sdk.*/"$version"/targets/Microsoft.iOS.Sdk.Versions.props)
+      break
+    fi
+  done
+  if [[ -z $wanted ]]; then
+    echo "setup: can't tell which Xcode the iPhone tools $version want" >&2
+    return 1
+  fi
+  here=$(xcodebuild -version 2>/dev/null | sed -n 's/^Xcode //p')
+  if [[ $here != "$wanted" ]]; then
+    cat >&2 <<END
+setup: the iPhone tools $version want Xcode $wanted, and here is ${here:-none}.
+  Until they fit, only the builds for iPhone and iPad fail. Look for a set
+  made for your Xcode (https://github.com/dotnet/macios/releases), write its
+  number into global.json as workloadVersion, and run scripts/setup.sh again.
+END
+    return 1
+  fi
+  echo "setup: the iPhone tools $version fit Xcode $here"
+}
+
+stackLint() {
+  step "csharpier" formatted
+  step "pure rules" pureRules
+}
+
+formatted() {
+  local list
+  list=$(mktemp)
+  listFiles '*.cs' '*.csproj' '*.props' '*.slnx' >"$list"
+  if [[ -s $list ]]; then
+    xargs -0 dotnet csharpier check <"$list" || {
+      rm "$list"
+      echo "to format them: scripts/format.sh" >&2
+      return 1
+    }
+  fi
+  rm "$list"
+}
+
+# Looks at the compiled rules, so they are built first.
+pureRules() {
+  build src/Rules && build tools/Pure &&
+    dotnet build/dotnet/bin/Pure/debug/@NAME@.Pure.dll \
+      build/dotnet/bin/Rules/debug/@NAME@.Rules.dll
+}
+
+# Builds a project and says something only when it fails.
+build() {
+  local log
+  if ! log=$(dotnet build --nologo -v quiet ${JOBS:+"-m:$JOBS"} "$@" 2>&1); then
+    echo "$log" | sort -u >&2
+    return 1
+  fi
+}
+
+# The tests as a program for another system, with .NET in it.
+publishTests() {
+  build tests -t:Publish -r "$1" --self-contained \
+    -p:PublishDir="$PWD/build/tests/$1/"
+}
+
+# Google's tools for Android: ANDROID_HOME, or what .cache/android-sdk points
+# to. They want Java 21.
+useAndroidTools() {
+  if [[ -z ${ANDROID_HOME:-} && -d .cache/android-sdk ]]; then
+    ANDROID_HOME=$(cd -P .cache/android-sdk && pwd)
+  fi
+  if [[ -z ${JAVA_HOME:-} ]] && command -v brew >/dev/null; then
+    JAVA_HOME=$(brew --prefix openjdk@21)/libexec/openjdk.jdk/Contents/Home
+  fi
+  if [[ ! -d ${ANDROID_HOME:-} || ! -d ${JAVA_HOME:-} ]]; then
+    echo "Android's tools or Java 21 are missing (docs/dev.md)" >&2
+    return 1
+  fi
+  export ANDROID_HOME JAVA_HOME
+  # The virtual phones of scripts/phones.sh stay beside the tools.
+  export ANDROID_USER_HOME=${ANDROID_USER_HOME:-$ANDROID_HOME/user}
+  export ANDROID_AVD_HOME=${ANDROID_AVD_HOME:-$ANDROID_HOME/avd}
+}
+
+# The app for a real iPhone isn't signed: that takes an account with Apple.
+buildIPhone() {
+  build src/iOS -c Release -r "$1" -p:EnableCodeSigning=false
+}
+
+buildAndroid() {
+  useAndroidTools && build src/Android -c Release \
+    -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME"
+}
+
+stackFull() {
+  # One after the other, because they share what they build on, and in the
+  # order of the systems' priority.
+  runStep "builds of the tests" buildTests
+  runStep "build for macOS" buildMac
+  if [[ -d src/iOS ]]; then
+    runStep "build for iPhone and iPad" buildAppleApp
+  fi
+  runStep "build for Windows" scripts/build.sh windows
+  runStep "build for Linux" scripts/build.sh linux
+  if [[ -d src/Android ]]; then
+    runStep "build for Android" buildAndroidApp
+  fi
+  sideBySide \
+    "licenses" checkLicenses \
+    "tests" testHere \
+    "tests for Windows, in Wine" testWindows \
+    "tests for Linux, on ARM" testLinuxArm \
+    "tests for Linux, on Intel" testLinuxIntel
+  if [[ -f scripts/phones.sh ]]; then
+    notRun+=("the game on phones (scripts/phones.sh)")
+  fi
+}
+
+buildTests() {
+  local rid
+  build Game.slnx || return
+  for rid in win-x64 linux-arm64 linux-x64; do
+    publishTests "$rid" || return
+  done
+}
+
+buildMac() {
+  onMac && scripts/build.sh macos
+}
+
+buildAppleApp() {
+  onMac && buildIPhone ios-arm64
+}
+
+onMac() {
+  if [[ $(uname) != Darwin ]]; then
+    echo "not run: that takes a Mac"
+    return $SKIPPED
+  fi
+}
+
+buildAndroidApp() {
+  if ! (useAndroidTools); then
+    # The list of licenses still wants to know its packages.
+    build src/Android -t:Restore || return
+    return $SKIPPED
+  fi
+  buildAndroid
+}
+
+# A step that can say that it can't be run here.
+runStep() {
+  step "$1" orSkipped "$@"
+}
+
+orSkipped() {
+  local name=$1 result=0
+  shift
+  "$@" || result=$?
+  if ((result == SKIPPED)); then
+    notRun+=("$name")
+    return 0
+  fi
+  return $result
+}
+
+# Runs steps side by side, each a name and a function, and then shows what
+# each one said, in their order.
+sideBySide() {
+  local logs names=() works=() running=() i
+  logs=$(mktemp -d)
+  while (($#)); do
+    names+=("$1")
+    works+=("$2")
+    shift 2
+  done
+  for i in "${!works[@]}"; do
+    "${works[i]}" >"$logs/$i" 2>&1 &
+    running+=($!)
+  done
+  for i in "${!works[@]}"; do
+    runStep "${names[i]}" finished "${running[i]}" "$logs/$i"
+  done
+  rm -r "$logs"
+}
+
+# What a step returns that can't be run on this computer.
+readonly SKIPPED=77
+
+finished() {
+  local result=0
+  wait "$1" || result=$?
+  cat "$2"
+  return $result
+}
+
+# Every package that ends up in a program has a heading in the list.
+checkLicenses() {
+  local project packages package missing=0 projects=(src/Desktop)
+  if [[ -d src/Android ]]; then
+    projects+=(src/Android)
+  fi
+  if [[ -d src/iOS && $(uname) == Darwin ]]; then
+    projects+=(src/iOS)
+  fi
+  for project in "${projects[@]}"; do
+    packages=$(packagesOf "$project") || return
+    if [[ -z $packages ]]; then
+      echo "$project: not even SDL is named, so this check sees nothing" >&2
+      return 1
+    fi
+    while IFS= read -r package; do
+      if ! grep -qxF "### $package" THIRD-PARTY-LICENSES.md; then
+        echo "$project holds $package: THIRD-PARTY-LICENSES.md doesn't" >&2
+        missing=1
+      fi
+    done <<<"$packages"
+  done
+  return $missing
+}
+
+# The packages in a program, with their versions, one in a line. What only the
+# build uses is added by .NET itself.
+packagesOf() {
+  local list
+  if ! list=$(dotnet package list --project "$1" --include-transitive \
+    --no-restore --format json); then
+    echo "$list" >&2
+    return 1
+  fi
+  python3 -I -c '
+import json, sys
+for project in json.load(sys.stdin)["projects"]:
+    for framework in project["frameworks"]:
+        for kind in ("topLevelPackages", "transitivePackages"):
+            for package in framework.get(kind, []):
+                if package.get("autoReferenced") != "true":
+                    print(package["id"], package["resolvedVersion"])
+' <<<"$list"
+}
+
+# The tests' last line says how many there were.
+summary() {
+  local log result=0
+  log=$("$@" 2>&1) || result=$?
+  if ((result)); then
+    echo "$log"
+  else
+    grep 'Total:' <<<"$log"
+  fi
+  return $result
+}
+
+testHere() {
+  local screen=()
+  # The tests' window is hidden, but it needs a screen, which can be one that
+  # nobody sees.
+  if [[ $(uname) == Linux && -z ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; then
+    screen=(xvfb-run -a)
+  fi
+  summary ${screen[@]+"${screen[@]}"} dotnet build/dotnet/bin/Tests/debug/@NAME@.Tests.dll -noColor
+}
+
+testWindows() {
+  if ! command -v wine >/dev/null; then
+    echo "not run: no Wine here"
+    return $SKIPPED
+  fi
+  summary scripts/wine.sh build/tests/win-x64/@NAME@.Tests.exe -noColor &&
+    # It has no console to write to. But Wine tells which libraries it loads,
+    # and the one for sound comes after the window and all that draws.
+    WINEDEBUG=-all,+loaddll goesOn mmdevapi \
+      scripts/wine.sh build/windows/@SHORT@.exe
+}
+
+testLinuxArm() {
+  testLinux arm64
+}
+
+testLinuxIntel() {
+  testLinux x64 && LINUX_ARCH=x64 goesOn WINDOW_SHOWN scripts/linux.sh \
+    env SDL_EVENT_LOGGING=1 build/linux/@SHORT@
+}
+
+testLinux() {
+  if ! docker info >/dev/null 2>&1; then
+    echo "not run: no Docker here, or it isn't running"
+    return $SKIPPED
+  fi
+  # The other processor has to be imitated, which not every Docker can.
+  if ! LINUX_ARCH=$1 scripts/linux.sh true >/dev/null; then
+    echo "not run: this Docker runs nothing for $1"
+    return $SKIPPED
+  fi
+  LINUX_ARCH=$1 summary scripts/linux.sh \
+    "build/tests/linux-$1/@NAME@.Tests" -noColor
+}
+
+# Starts the game itself. Its window has to come, for which the first argument
+# has to appear in what is written, and then it has to run until it is told to
+# stop.
+goesOn() {
+  local sign=$1 program log i
+  shift
+  log=$(mktemp)
+  "$@" >"$log" 2>&1 &
+  program=$!
+  for ((i = 0; i < 120; i++)); do
+    if ! kill -0 $program 2>/dev/null || grep -qaF "$sign" "$log"; then
+      break
+    fi
+    sleep 0.5
+  done
+  sleep 2
+  if ! grep -qaF "$sign" "$log" || ! kill -0 $program 2>/dev/null; then
+    echo "no window, or ended by itself: ${*: -1}" >&2
+    tail -20 "$log" >&2
+    kill $program 2>/dev/null
+    rm "$log"
+    return 1
+  fi
+  kill $program
+  wait $program 2>/dev/null || true
+  rm "$log"
+  echo "shows its window and runs until it is stopped: ${*: -1}"
+}

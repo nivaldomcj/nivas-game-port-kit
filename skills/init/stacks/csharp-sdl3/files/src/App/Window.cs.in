@@ -1,0 +1,165 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using SDL;
+using static SDL.SDL3;
+
+namespace @NAME@.App;
+
+/// <summary>How the window is opened.</summary>
+public enum WindowKind
+{
+    /// <summary>A window among others, as large as the original's picture.</summary>
+    Desktop,
+
+    /// <summary>All of a phone's screen.</summary>
+    Phone,
+
+    /// <summary>One that nobody sees, for tests.</summary>
+    Hidden,
+}
+
+/// <summary>The game's window: it hands time and clicks to the game and shows its pictures.</summary>
+public sealed unsafe class Window : IDisposable
+{
+    public const string Title = "@TITLE@";
+
+    /// <summary>
+    /// Where the screen doesn't set the pace, as with a hidden window, no more than 250 pictures a second are
+    /// drawn.
+    /// </summary>
+    private const ulong ShortestPicture = 4_000_000;
+
+    /// <summary>How often it looks whether the player is back, in milliseconds.</summary>
+    private const int LongestWait = 50;
+
+    /// <summary>
+    /// Whether the phone shows something else, or something above the game. SDL tells it only to those who watch
+    /// for it, and that can be on another thread.
+    /// </summary>
+    private static volatile bool isAway;
+
+    private readonly SDL_Window* window;
+    private readonly SoundDevice sound = SoundDevice.None();
+    private ulong last;
+
+    public Window(WindowKind kind)
+    {
+        if (kind == WindowKind.Hidden)
+        {
+            // Neither in the Dock nor in front of what someone is working in.
+            SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1");
+        }
+        SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+        var how = kind switch
+        {
+            WindowKind.Phone => SDL_WindowFlags.SDL_WINDOW_FULLSCREEN,
+            WindowKind.Hidden => SDL_WindowFlags.SDL_WINDOW_HIDDEN,
+            _ => default,
+        };
+        try
+        {
+            Sdl.Must(SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_VIDEO));
+            isAway = false;
+            Sdl.Must(SDL_AddEventWatch(&Watch, 0));
+            window = Sdl.Must(
+                SDL_CreateWindow(
+                    Title,
+                    Canvas.Width,
+                    Canvas.Height,
+                    how | SDL_WindowFlags.SDL_WINDOW_HIGH_PIXEL_DENSITY
+                )
+            );
+            Canvas = Canvas.On(window);
+            sound = kind == WindowKind.Hidden ? SoundDevice.None() : SoundDevice.Open();
+            Game = new GameLoop(sound);
+            last = SDL_GetTicksNS();
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
+    }
+
+    public bool IsOpen { get; private set; } = true;
+
+    internal Canvas Canvas { get; }
+
+    internal GameLoop Game { get; }
+
+    /// <summary>Plays the game until its window is closed.</summary>
+    public static void Run(WindowKind kind)
+    {
+        using var window = new Window(kind);
+        while (window.IsOpen)
+        {
+            window.Pass();
+        }
+    }
+
+    /// <summary>One turn: what came in, the time that passed, and a picture.</summary>
+    public void Pass()
+    {
+        SDL_Event what = default;
+        // While away the game stands still, and nothing may be drawn. Coming back is no event that ends the wait.
+        bool isOne = isAway ? SDL_WaitEventTimeout(&what, LongestWait) : SDL_PollEvent(&what);
+        for (; isOne; isOne = SDL_PollEvent(&what))
+        {
+            Take(what);
+        }
+        if (isAway || !IsOpen)
+        {
+            return;
+        }
+        var now = SDL_GetTicksNS();
+        Game.Pass((long)(now - last));
+        last = now;
+        Game.Draw(Canvas);
+        Canvas.Show();
+        var took = SDL_GetTicksNS() - now;
+        if (took < ShortestPicture)
+        {
+            SDL_DelayNS(ShortestPicture - took);
+        }
+    }
+
+    public void Dispose()
+    {
+        sound.Dispose();
+        // Not there when the window couldn't be opened.
+        Canvas?.Dispose();
+        SDL_DestroyWindow(window);
+        SDL_RemoveEventWatch(&Watch, 0);
+        SDL_Quit();
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static SDLBool Watch(nint nothing, SDL_Event* what)
+    {
+        switch (what->Type)
+        {
+            case SDL_EventType.SDL_EVENT_WILL_ENTER_BACKGROUND:
+                isAway = true;
+                break;
+            case SDL_EventType.SDL_EVENT_DID_ENTER_FOREGROUND:
+                isAway = false;
+                break;
+        }
+        return true;
+    }
+
+    private void Take(SDL_Event what)
+    {
+        switch (what.Type)
+        {
+            case SDL_EventType.SDL_EVENT_QUIT:
+                IsOpen = false;
+                break;
+            // SDL makes a click of a tap by itself.
+            case SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN when what.button.Button == SDLButton.SDL_BUTTON_LEFT:
+                var (x, y) = Canvas.PointAt(what.button.x, what.button.y);
+                Game.Click(x, y);
+                break;
+        }
+    }
+}

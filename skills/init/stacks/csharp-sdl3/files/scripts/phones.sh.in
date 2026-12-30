@@ -1,0 +1,233 @@
+#!/usr/bin/env bash
+# Plays the game on phones that aren't real: starts them without a window and
+# without sound, installs the app, taps, leaves the app and comes back, and
+# looks at the screen after each.
+#
+#   scripts/phones.sh                               all that run here
+#   scripts/phones.sh iphone | ipad | android10 | android17
+#
+# What the screens showed is in build/phones/. This takes a computer with an ARM
+# processor, for iPhone and iPad a Mac with Xcode.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+# shellcheck source=scripts/stack.sh
+source scripts/stack.sh
+
+readonly APP=@ID_PREFIX@.@SHORT@
+# The size of the game's picture, and where in it the finger goes.
+WIDTH=$(sed -n 's/.*const int Width = \([0-9]*\);.*/\1/p' src/App/Canvas.cs)
+HEIGHT=$(sed -n 's/.*const int Height = \([0-9]*\);.*/\1/p' src/App/Canvas.cs)
+readonly WIDTH HEIGHT
+readonly TAP_X=$((WIDTH * 25 / 32)) TAP_Y=$((HEIGHT * 5 / 8))
+readonly OUT=build/phones
+
+look() {
+  dotnet build/dotnet/bin/Tests/debug/@NAME@.Tests.dll --screen "$@"
+}
+
+# Waits until the game's picture is there: look, after a function that takes a
+# picture of the screen, up to 40 times.
+waitFor() {
+  local take=$1 file=$2 i
+  shift 2
+  echo "no picture of the screen could be taken" >"$file.txt"
+  for ((i = 0; i < 40; i++)); do
+    if "$take" "$file" && look "$file" "$@" >"$file.txt" 2>&1; then
+      cat "$file.txt"
+      return
+    fi
+    sleep 0.5
+  done
+  cat "$file.txt" >&2
+  return 1
+}
+
+# Pictures one after the other: time goes on. More than two, because the
+# marker comes back to the same place.
+moves() {
+  local take=$1 file=$2 before after i
+  before=$(waitFor "$take" "$file" "$TAP_X" "$TAP_Y") || return
+  for i in 3 5 7 9; do
+    sleep "0.$i"
+    after=$(waitFor "$take" "$file" "$TAP_X" "$TAP_Y") || return
+    if [[ $after != "$before" ]]; then
+      return 0
+    fi
+  done
+  echo "the marker stands still" >&2
+  return 1
+}
+
+# The newest simulator whose name begins so.
+simulator() {
+  xcrun simctl list devices available -j | python3 -I -c '
+import json, sys
+found = [
+    (tuple(map(int, runtime.split("iOS-")[1].split("-"))), device["udid"])
+    for runtime, devices in json.load(sys.stdin)["devices"].items()
+    if "iOS-" in runtime
+    for device in devices
+    if (device["name"] + " ").startswith(sys.argv[1] + " ")
+]
+print(max(found)[1] if found else "")' "$1"
+}
+
+apple() {
+  local name=$1 id log=$OUT/$2.log result=0
+  id=$(simulator "$name")
+  if [[ -z $id ]]; then
+    echo "no simulator \"$name\": Xcode, Settings, Components" >&2
+    return 1
+  fi
+  xcrun simctl boot "$id" 2>/dev/null || true
+  xcrun simctl bootstatus "$id" >/dev/null
+  playOnApple "$id" "$2" "$log" || result=$?
+  xcrun simctl uninstall "$id" "$APP" || true
+  xcrun simctl shutdown "$id" || true
+  return $result
+}
+
+playOnApple() {
+  local id=$1 name=$2 log=$3
+  # shellcheck disable=SC2329 # waitFor calls it by its name.
+  takeApple() { xcrun simctl io "$id" screenshot "$1" >/dev/null 2>&1; }
+  xcrun simctl install "$id" build/dotnet/bin/iOS/release_iossimulator-arm64/@SHORT@.app || return
+  # Otherwise the simulator's sound comes out of the Mac.
+  SIMCTL_CHILD_SDL_AUDIO_DRIVER=dummy xcrun simctl launch \
+    --terminate-running-process --stderr="$PWD/$log" "$id" "$APP" >/dev/null || return
+  # The names after TEST_RUNNER_ reach the test.
+  TEST_RUNNER_TAP_X=$TAP_X TEST_RUNNER_TAP_Y=$TAP_Y \
+    TEST_RUNNER_WIDTH=$WIDTH TEST_RUNNER_HEIGHT=$HEIGHT xcodebuild test \
+    -project tests/iOS/Tap.xcodeproj -scheme Tap -destination "id=$id" \
+    -derivedDataPath "$OUT/tap-$name" >"$OUT/$name-tap.log" 2>&1 || {
+      grep -E 'error:|failed' "$OUT/$name-tap.log" >&2
+      return 1
+    }
+  moves takeApple "$OUT/$name.png"
+}
+
+android() {
+  local version=$1 name=@SHORT@-$1 image port height emulator result=0
+  case $version in
+    10) image=android-29 port=5566 height=2340 ;;
+    17) image=android-37.2 port=5564 height=2400 ;;
+  esac
+  useAndroidTools || return
+  adb() { "$ANDROID_HOME/platform-tools/adb" -s "emulator-$port" "$@"; }
+  { startAndroid && playOnAndroid "$OUT/android$version"; } || result=$?
+  # Also one that never came up and doesn't hear.
+  adb emu kill >/dev/null 2>&1 || kill "$emulator" 2>/dev/null || true
+  return $result
+}
+
+startAndroid() {
+  local avd=$ANDROID_AVD_HOME/$name.avd i
+  mkdir -p "$avd" "$ANDROID_USER_HOME"
+  printf 'path=%s\ntarget=%s\n' "$avd" "$image" >"$ANDROID_AVD_HOME/$name.ini"
+  cat >"$avd/config.ini" <<END
+AvdId=$name
+PlayStore.enabled=no
+abi.type=arm64-v8a
+disk.dataPartition.size=4G
+hw.cpu.arch=arm64
+hw.cpu.ncore=4
+hw.gpu.enabled=yes
+hw.gpu.mode=host
+hw.keyboard=yes
+hw.lcd.density=420
+hw.lcd.height=$height
+hw.lcd.width=1080
+hw.mainKeys=no
+hw.ramSize=3072
+image.sysdir.1=system-images/$image/default/arm64-v8a/
+tag.id=default
+END
+  # The proxy leads nowhere: this phone has no way out.
+  (cd "$ANDROID_HOME" && exec nohup emulator/emulator -avd "$name" \
+    -port "$port" -no-window -no-audio -no-snapshot -no-boot-anim -no-metrics \
+    -gpu host -http-proxy 127.0.0.1:9 >"$ANDROID_HOME/$name.log" 2>&1 </dev/null) &
+  emulator=$!
+  for ((i = 0; i < 120; i++)); do
+    if [[ $(adb shell getprop sys.boot_completed 2>/dev/null) == 1* ]]; then
+      adb shell "svc power stayon true; locksettings set-disabled true; \
+        settings put secure immersive_mode_confirmations confirmed" >/dev/null
+      return
+    fi
+    sleep 1
+  done
+  echo "$name doesn't start:" >&2
+  tail -5 "$ANDROID_HOME/$name.log" >&2
+  return 1
+}
+
+playOnAndroid() {
+  local file=$1 activity
+  # shellcheck disable=SC2329 # waitFor calls it by its name.
+  takeAndroid() { adb exec-out screencap -p >"$1"; }
+  adb install -r "build/dotnet/bin/Android/release/$APP-Signed.apk" >"$file.log" 2>&1 || {
+    cat "$file.log" >&2
+    return 1
+  }
+  adb logcat -c
+  activity=$(adb shell cmd package resolve-activity --brief "$APP" | tail -1 | tr -d '\r')
+  adb shell am start -W -n "$activity" >/dev/null
+  waitFor takeAndroid "$file.png" >/dev/null || return
+  # The screen lies on its side: as high as the phone is wide, 1080 points.
+  adb shell input tap \
+    "$(((height - WIDTH * 1080 / HEIGHT) / 2 + TAP_X * 1080 / HEIGHT + 1))" \
+    "$((TAP_Y * 1080 / HEIGHT + 1))"
+  waitFor takeAndroid "$file.png" "$TAP_X" "$TAP_Y" >/dev/null || return
+  adb shell input keyevent KEYCODE_HOME
+  sleep 2
+  adb shell am start -W -n "$activity" >/dev/null
+  moves takeAndroid "$file.png" || return
+  adb logcat -d >"$file.log"
+  if grep -E 'FATAL EXCEPTION|Fatal signal' "$file.log" >&2; then
+    return 1
+  fi
+}
+
+play() {
+  case $1 in
+    iphone) apple "iPhone 17" iphone ;;
+    ipad) apple "iPad mini" ipad ;;
+    android10) android 10 ;;
+    android17) android 17 ;;
+    *)
+      echo "usage: $0 [iphone | ipad | android10 | android17]..." >&2
+      exit 2
+      ;;
+  esac
+}
+
+phones=("$@")
+if ((${#phones[@]} == 0)); then
+  phones=(android10 android17)
+  if [[ $(uname) == Darwin ]]; then
+    phones=(iphone ipad "${phones[@]}")
+  fi
+fi
+mkdir -p "$OUT"
+build tests
+if [[ ${phones[*]} == *ip* ]]; then
+  build src/iOS -c Release -r iossimulator-arm64
+fi
+if [[ ${phones[*]} == *android* ]]; then
+  buildAndroid
+fi
+running=()
+for phone in "${phones[@]}"; do
+  (play "$phone") >"$OUT/$phone.txt" 2>&1 &
+  running+=($!)
+done
+failed=0
+for i in "${!phones[@]}"; do
+  if wait "${running[i]}"; then
+    echo "${phones[i]}: all right"
+  else
+    failed=1
+    echo "${phones[i]}: FAILED"
+    cat "$OUT/${phones[i]}.txt"
+  fi
+done
+exit $failed

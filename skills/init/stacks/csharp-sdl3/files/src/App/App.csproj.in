@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- What every system shares around the rules: the loop, the drawing and the sound, on SDL3. -->
+  <PropertyGroup>
+    <!-- SDL is written in C, and its functions take pointers. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="@NAME@.Tests" />
+    <PackageReference Include="ppy.SDL3-CS" />
+    <ProjectReference Include="../Rules/Rules.csproj" />
+  </ItemGroup>
+</Project>

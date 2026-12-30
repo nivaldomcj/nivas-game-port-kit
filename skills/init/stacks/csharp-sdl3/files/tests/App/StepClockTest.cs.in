@@ -1,0 +1,50 @@
+using @NAME@.App;
+using @NAME@.Rules;
+
+namespace @NAME@.Tests.App;
+
+public class StepClockTest
+{
+    private const long Second = 1_000_000_000;
+    private const long StepLength = Step.Nanoseconds;
+
+    [Theory]
+    [InlineData(60)]
+    [InlineData(120)]
+    [InlineData(144)]
+    [InlineData(59)]
+    [InlineData(25)]
+    public void TheStepsDontDependOnThePictures(int picturesPerSecond)
+    {
+        var clock = new StepClock();
+        var steps = 0;
+        // Cut into pictures that aren't all equally long.
+        for (long picture = 0, now = 0; now < 1000 * StepLength; picture++)
+        {
+            var next = Math.Min((picture + 1) * Second / picturesPerSecond, 1000 * StepLength);
+            steps += clock.Pass(next - now);
+            now = next;
+        }
+        Assert.Equal(1000, steps);
+    }
+
+    [Fact]
+    public void AStepLastsAsLongAsTheRulesSay()
+    {
+        var clock = new StepClock();
+        Assert.Equal(0, clock.Pass(StepLength - 1));
+        Assert.Equal(1, clock.Pass(1));
+        Assert.Equal(0, clock.Pass(StepLength - 1));
+        Assert.Equal(1, clock.Pass(1));
+    }
+
+    [Fact]
+    public void ALongStallIsNotMadeUpFor()
+    {
+        var clock = new StepClock();
+        // Hours in a closed laptop, and a bit of the next step.
+        Assert.Equal(StepClock.MostAtOnce, clock.Pass((100_000 * StepLength) + (StepLength / 3)));
+        Assert.InRange(clock.Pass(0), 0, 0);
+        Assert.InRange(clock.Pass(StepLength), 1, 1);
+    }
+}

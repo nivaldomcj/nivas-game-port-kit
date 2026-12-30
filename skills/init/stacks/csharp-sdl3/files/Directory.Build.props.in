@@ -1,0 +1,24 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <AssemblyName>@NAME@.$(MSBuildProjectName)</AssemblyName>
+    <RootNamespace>@NAME@.$(MSBuildProjectName)</RootNamespace>
+    <Version>0.1</Version>
+    <!-- All that is built lands in build/, nothing beside the source. -->
+    <ArtifactsPath>$(MSBuildThisFileDirectory)build/dotnet</ArtifactsPath>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- The compiler reads the comments and looks for unused imports only with this; not everything needs one. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <PublishDocumentationFiles>false</PublishDocumentationFiles>
+    <!-- An error says in which line it happened, also in the program that is given a player. -->
+    <DebugType>embedded</DebugType>
+    <!-- Numbers and dates look the same in every country. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+</Project>

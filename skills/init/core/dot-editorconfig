@@ -14,6 +14,24 @@ max_line_length = 80
 [{CMakeLists.txt,*.cmake}]
 max_line_length = 80
 
+[*.{csproj,props,slnx,xml,plist,json}]
+max_line_length = 120
+
+# CSharpier formats C#; these rules are checked by the compiler.
+[*.cs]
+indent_size = 4
+max_line_length = 120
+csharp_style_namespace_declarations = file_scoped:warning
+csharp_style_var_for_built_in_types = true:warning
+csharp_style_var_when_type_is_apparent = true:warning
+csharp_prefer_braces = true:warning
+dotnet_style_require_accessibility_modifiers = for_non_interface_members:warning
+dotnet_sort_system_directives_first = true
+# An import that nothing uses.
+dotnet_diagnostic.IDE0005.severity = warning
+# Names that are words of Visual Basic, such as Step: nobody uses it here.
+dotnet_diagnostic.CA1716.severity = none
+
 # As gofmt writes them.
 [{*.go,go.mod}]
 indent_style = tab

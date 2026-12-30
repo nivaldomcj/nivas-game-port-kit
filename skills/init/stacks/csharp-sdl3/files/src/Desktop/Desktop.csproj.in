@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The program for macOS, Windows and Linux. -->
+  <PropertyGroup>
+    <!-- Without a console window beside the game's on Windows. -->
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>@SHORT@</AssemblyName>
+    <RuntimeIdentifiers>osx-arm64;osx-x64;win-x64;linux-x64;linux-arm64</RuntimeIdentifiers>
+    <!-- What scripts/build.sh makes: one file, compiled before, with .NET in it and without what nobody uses. -->
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <!-- Smaller, and uncompressed it doesn't start in Wine ("Failed to load System.Private.CoreLib.dll"). -->
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <PublishTrimmed>true</PublishTrimmed>
+    <PublishReadyToRun>true</PublishReadyToRun>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../App/App.csproj" />
+  </ItemGroup>
+</Project>

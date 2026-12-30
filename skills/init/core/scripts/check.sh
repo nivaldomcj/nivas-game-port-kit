@@ -107,11 +107,11 @@ if $hasStack; then
 fi
 
 if ((${#failed[@]})); then
-  echo "check: FAILED: ${failed[*]}" >&2
+  echo "check: FAILED:$(printf ' %s;' "${failed[@]}")" >&2
   exit 1
 fi
 if ((${#notRun[@]})); then
-  echo "check: passed, but NOT RUN here: ${notRun[*]}"
+  echo "check: passed, but NOT RUN here:$(printf ' %s;' "${notRun[@]}")"
   exit 0
 fi
 echo "check: all passed"

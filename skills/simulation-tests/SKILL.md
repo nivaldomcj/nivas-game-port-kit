@@ -40,7 +40,14 @@ In Go they are others, and the first needs no mistake in the code:
 - **A conversion of a decimal that is too large** for the whole number: for an `int32`, arm64 gives the largest value and amd64 the smallest.
 - **Goroutines, the clock, `math/rand` without a seed of ours.** The rules use none of them: random numbers are handed in.
 
-A small program can refuse all of this in the rules' package (`tools/pure` in the kit's Go stack), which is better than looking for it afterwards. Rosetta runs a Mac's amd64 tests on Apple's processors: `GOARCH=amd64 go -C src test ./rules`.
+In C#, tried with .NET 11 on macOS, Linux and Windows (Wine), ARM and Intel:
+
+- **Functions of `Math`.** `Sin`, `Cos`, `Tan`, `Atan`, `Exp`, `Log` and `Pow` give other bits on macOS, Linux and Windows, because each has its own C library, and on a Mac most of them differ between ARM and Intel too. `x*y + z`, `Sqrt`, `FusedMultiplyAdd`, `Floor`, `Round` and `%` gave the same bits everywhere.
+- **Hashes.** `GetHashCode` of a text and `HashCode.Combine` give another number each time the program runs. Nothing that is saved, compared or put in order may come from them.
+- **Order.** A `Dictionary` gives its keys in the order they were put in only until one is taken out; then new ones fill the gaps. It was the same everywhere, but nobody promises it. `List.Sort` doesn't keep the order of equal elements, `OrderBy` does.
+- **`new Random(seed)`** gave the same numbers everywhere, but the documentation leaves it free to change with a version of .NET. Use the original's generator, or one of your own.
+
+A small program can refuse all of this in the rules' package (`tools/pure` in the kit's Go stack, `tools/Pure` in the C# one, which reads the compiled rules and works with a list of what is allowed), which is better than looking for it afterwards. Rosetta runs a Mac's amd64 tests on Apple's processors: `GOARCH=amd64 go -C src test ./rules`.
 
 ## Frame rate
 
@@ -59,6 +66,12 @@ Go:
 - `go test` runs the tests of a package in the order they are written, and those of several packages at once. `-shuffle=on` finds tests that lean on an earlier one; it prints the seed that repeats the order.
 - A played game that needs the player's files calls `t.Skip` without them, and `go test` then says `ok` all the same. Where the full check knows that the files are there, let it say so (an environment variable) and make the skip a failure.
 - The race detector makes comparisons with thousands of pictures or ticks ten to twenty times slower and has nothing to find in them. Leave them out under it (a constant in two files, `//go:build race` and `//go:build !race`) and run them once more without it.
+
+xUnit.net (v3, whose tests are a program):
+
+- It ends with success when every test was skipped, and when a filter matched none. `-failSkips` makes a skip a failure, for a check that knows the player's files are there. Read the line with `Total:`.
+- Tests of one class run in an order of xUnit's own, the same each time. Classes run side by side unless `xunit.runner.json` says otherwise, which matters for a library that is one for the whole program, such as SDL.
+- A thread of your own that throws in a test is reported, and then the program can hang instead of ending: catch on that thread and hand the exception over.
 
 ## Next to the original
 

@@ -1,0 +1,9 @@
+# Only what is ours: other folders here hold thousands of files of others, and
+# "csharpier format ." would rewrite them.
+/*
+!/src/
+!/tests/
+!/tools/
+!/.config/
+!/*.props
+!/*.slnx

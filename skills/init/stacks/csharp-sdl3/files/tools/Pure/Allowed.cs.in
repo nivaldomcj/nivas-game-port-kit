@@ -1,0 +1,157 @@
+namespace @NAME@.Pure;
+
+/// <summary>
+/// What the rules may use of .NET. All else is refused, so a new entry is a decision: it has to give the same
+/// result on every system, today and in ten years.
+/// </summary>
+internal static class Allowed
+{
+    private static readonly HashSet<string> Types =
+    [
+        // Values, and what every class is made of.
+        "System.Void",
+        "System.Object",
+        "System.ValueType",
+        "System.Enum",
+        "System.String",
+        "System.Array",
+        "System.Nullable",
+        "System.Nullable`1",
+        "System.Index",
+        "System.Range",
+        "System.Span`1",
+        "System.ReadOnlySpan`1",
+        "System.MemoryExtensions",
+        "System.Math",
+        "System.Type",
+        "System.Attribute",
+        "System.FlagsAttribute",
+        "System.ParamArrayAttribute",
+        "System.IEquatable`1",
+        "System.IComparable`1",
+        "System.IDisposable",
+        // The numbers' own functions, such as int.Clamp.
+        "System.Boolean",
+        "System.Byte",
+        "System.SByte",
+        "System.Char",
+        "System.Int16",
+        "System.UInt16",
+        "System.Int32",
+        "System.UInt32",
+        "System.Int64",
+        "System.UInt64",
+        "System.Numerics.BitOperations",
+        // Functions as values.
+        "System.Action",
+        "System.Action`1",
+        "System.Action`2",
+        "System.Func`1",
+        "System.Func`2",
+        "System.Func`3",
+        "System.Predicate`1",
+        "System.Comparison`1",
+        "System.Delegate",
+        "System.MulticastDelegate",
+        // Errors.
+        "System.Exception",
+        "System.ArgumentException",
+        "System.ArgumentNullException",
+        "System.ArgumentOutOfRangeException",
+        "System.InvalidOperationException",
+        "System.NotSupportedException",
+        // Lists. A HashSet isn't among them, because its order can't be told apart from its other uses.
+        "System.Collections.IEnumerable",
+        "System.Collections.IEnumerator",
+        "System.Collections.Generic.Comparer`1",
+        "System.Collections.Generic.Dictionary`2",
+        "System.Collections.Generic.EqualityComparer`1",
+        "System.Collections.Generic.ICollection`1",
+        "System.Collections.Generic.IEnumerable`1",
+        "System.Collections.Generic.IEnumerator`1",
+        "System.Collections.Generic.IList`1",
+        "System.Collections.Generic.IReadOnlyCollection`1",
+        "System.Collections.Generic.IReadOnlyList`1",
+        "System.Collections.Generic.List`1",
+        "System.Collections.Generic.List`1+Enumerator",
+        "System.Collections.Generic.Queue`1",
+        "System.Collections.Generic.Stack`1",
+        "System.Collections.ObjectModel.ReadOnlyCollection`1",
+        "System.Linq.Enumerable",
+        "System.Linq.IOrderedEnumerable`1",
+        // Written by the compiler, for records, texts and lists. Its marks on classes aren't looked at.
+        "System.Text.StringBuilder",
+        "System.Runtime.CompilerServices.DefaultInterpolatedStringHandler",
+        "System.Runtime.CompilerServices.IsExternalInit",
+        "System.Runtime.CompilerServices.IsReadOnlyAttribute",
+        "System.Runtime.CompilerServices.IUnion",
+        "System.Runtime.CompilerServices.RuntimeHelpers",
+        "System.Runtime.CompilerServices.SwitchExpressionException",
+        "System.Runtime.InteropServices.CollectionsMarshal",
+        "System.Runtime.InteropServices.InAttribute",
+        "System.Environment",
+        "System.Diagnostics.UnreachableException",
+        "System.RuntimeFieldHandle",
+        "System.RuntimeTypeHandle",
+    ];
+
+    /// <summary>Of these types only what the compiler itself calls.</summary>
+    private static readonly Dictionary<string, string[]> OnlyMembers = new()
+    {
+        ["System.Runtime.CompilerServices.RuntimeHelpers"] =
+        [
+            "CreateSpan",
+            "EnsureSufficientExecutionStack",
+            "GetSubArray",
+            "InitializeArray",
+        ],
+        ["System.Runtime.InteropServices.CollectionsMarshal"] = ["AsSpan", "SetCount"],
+        // In the lists that yield makes.
+        ["System.Environment"] = ["get_CurrentManagedThreadId"],
+    };
+
+    private static readonly HashSet<string> RefusedMembers =
+    [
+        // The order of what is in it isn't fixed.
+        "System.Collections.Generic.Dictionary`2.GetEnumerator",
+        "System.Collections.Generic.Dictionary`2.get_Keys",
+        "System.Collections.Generic.Dictionary`2.get_Values",
+        // Another number each time the program runs.
+        "System.String.GetHashCode",
+        "System.Object.GetHashCode",
+        // Shuffles and draws by .NET's own random numbers.
+        "System.Linq.Enumerable.Shuffle",
+    ];
+
+    private static readonly HashSet<string> Lists =
+    [
+        "System.Collections.Generic.Dictionary`2",
+        "System.Collections.Generic.ICollection`1",
+        "System.Collections.Generic.IList`1",
+        "System.Collections.Generic.List`1",
+        "System.Collections.Generic.Queue`1",
+        "System.Collections.Generic.Stack`1",
+        "System.Text.StringBuilder",
+    ];
+
+    public static bool Type(string name) => Types.Contains(name);
+
+    /// <summary>Whether what is in it can change, though the field itself is readonly.</summary>
+    public static bool CanChange(string type) => Lists.Contains(type);
+
+    /// <summary>Whether a method, named by <paramref name="user"/>, may use this member of an allowed type.</summary>
+    public static bool Member(string type, string name, string user)
+    {
+        if (OnlyMembers.TryGetValue(type, out var members))
+        {
+            return members.Contains(name)
+                && (type != "System.Environment" || user.Contains(">d__", StringComparison.Ordinal));
+        }
+        // A record adds up the hashes of what is in it.
+        if (type == "System.Collections.Generic.EqualityComparer`1" && name == "GetHashCode")
+        {
+            return user.EndsWith(".GetHashCode", StringComparison.Ordinal);
+        }
+        return !RefusedMembers.Contains($"{type}.{name}");
+    }
+}

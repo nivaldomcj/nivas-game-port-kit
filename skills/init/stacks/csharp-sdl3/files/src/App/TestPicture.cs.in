@@ -1,0 +1,49 @@
+namespace @NAME@.App;
+
+/// <summary>
+/// Until there is something to show: colors that a test can measure, a marker that moves with each step, and a
+/// mark where the last click was.
+/// </summary>
+internal sealed class TestPicture
+{
+    public const int BarHeight = Canvas.Height * 5 / 6;
+
+    /// <summary>How far the marker moves with a step. After 80 it begins on the left again.</summary>
+    public const int MarkerStep = Canvas.Width / 80;
+    public const int MarkerY = BarHeight + (Canvas.Height / 30);
+
+    private const int MarkSize = 8;
+
+    private static readonly Color[] Bars =
+    [
+        new(255, 0, 0),
+        new(0, 255, 0),
+        new(0, 0, 255),
+        new(255, 255, 0),
+        new(200, 100, 50),
+        new(50, 100, 200),
+        new(128, 128, 128),
+        new(0, 0, 0),
+    ];
+
+    private int markerX;
+    private (int X, int Y)? click;
+
+    public void Step() => markerX = (markerX + MarkerStep) % (80 * MarkerStep);
+
+    public void Click(int x, int y) => click = (x, y);
+
+    public void Draw(Canvas canvas)
+    {
+        var width = Canvas.Width / Bars.Length;
+        for (var i = 0; i < Bars.Length; i++)
+        {
+            canvas.Fill(i * width, 0, width, BarHeight, Bars[i]);
+        }
+        canvas.Fill(markerX, MarkerY, MarkerStep, Canvas.Height / 15, new Color(255, 255, 255));
+        if (click is var (x, y))
+        {
+            canvas.Fill(x - (MarkSize / 2), y - (MarkSize / 2), MarkSize, MarkSize, new Color(255, 0, 255));
+        }
+    }
+}

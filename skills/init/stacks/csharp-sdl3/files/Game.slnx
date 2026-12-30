@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="src/Rules/Rules.csproj" />
+  <Project Path="src/App/App.csproj" />
+  <Project Path="src/Desktop/Desktop.csproj" />
+  <Project Path="tests/Tests.csproj" />
+  <Project Path="tools/Pure/Pure.csproj" />
+</Solution>

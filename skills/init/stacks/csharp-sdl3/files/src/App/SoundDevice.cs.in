@@ -1,0 +1,74 @@
+using SDL;
+using static SDL.SDL3;
+
+namespace @NAME@.App;
+
+/// <summary>
+/// Where the game's sound comes out. A computer without any sound device plays the game all the same, only
+/// silently.
+/// </summary>
+public sealed unsafe class SoundDevice : IDisposable
+{
+    /// <summary>Samples a second, for each of the two sides.</summary>
+    public const int Rate = 48_000;
+
+    private SDL_AudioStream* stream;
+
+    private SoundDevice(SDL_AudioStream* stream) => this.stream = stream;
+
+    /// <summary>Whether anything can be heard at all.</summary>
+    public bool IsThere => stream != null;
+
+    /// <summary>No device, as on a computer that has none.</summary>
+    public static SoundDevice None() => new(null);
+
+    /// <summary>The one that the player's system plays to, now and when the player chooses another.</summary>
+    public static SoundDevice Open()
+    {
+        if (!SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_AUDIO))
+        {
+            return None();
+        }
+        var format = new SDL_AudioSpec
+        {
+            format = SDL_AUDIO_F32,
+            channels = 2,
+            freq = Rate,
+        };
+        var stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &format, null, 0);
+        if (stream == null)
+        {
+            SDL_QuitSubSystem(SDL_InitFlags.SDL_INIT_AUDIO);
+            return None();
+        }
+        SDL_ResumeAudioStreamDevice(stream);
+        return new SoundDevice(stream);
+    }
+
+    /// <summary>Plays samples, left and right in turns, instead of what is playing.</summary>
+    public void Play(ReadOnlySpan<float> samples)
+    {
+        if (!IsThere)
+        {
+            return;
+        }
+        // A device that is lost while the game runs makes these fail. Then the game goes on without its sound.
+        SDL_ClearAudioStream(stream);
+        fixed (float* first = samples)
+        {
+            SDL_PutAudioStreamData(stream, (nint)first, samples.Length * sizeof(float));
+        }
+        SDL_FlushAudioStream(stream);
+    }
+
+    public void Dispose()
+    {
+        if (!IsThere)
+        {
+            return;
+        }
+        SDL_DestroyAudioStream(stream);
+        stream = null;
+        SDL_QuitSubSystem(SDL_InitFlags.SDL_INIT_AUDIO);
+    }
+}

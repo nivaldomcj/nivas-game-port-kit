@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Runs a command in Linux, in a Docker container that sees this folder under
+# the same name: Ubuntu with what a player installs, and for the tests a
+# graphics processor made of software and a screen nobody sees. LINUX_ARCH is
+# the processor, x64 or arm64, as in scripts/build.sh.
+#
+#   scripts/build.sh linux && scripts/linux.sh build/linux/@SHORT@
+set -euo pipefail
+
+if (($# == 0)); then
+  echo "usage: $0 <command> [its arguments]" >&2
+  exit 2
+fi
+if ! docker info >/dev/null 2>&1; then
+  echo "linux.sh: Docker isn't there or isn't running" >&2
+  exit 2
+fi
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+
+# The first line of packages is what the game needs, the second what makes it
+# better (pointer, several screens, sound), the third is for the tests.
+recipe="# Ubuntu 26.04.
+FROM ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y \
+  --no-install-recommends libstdc++6 libx11-6 libxext6 libgl1 libglx-mesa0 \
+  libxcursor1 libxi6 libxrandr2 libxss1 libasound2t64 \
+  libgl1-mesa-dri xauth xvfb"
+# shellcheck source=scripts/stack.sh
+source "$root/scripts/stack.sh"
+platform=linux/$(linuxArch)
+platform=${platform/x64/amd64}
+# Another recipe makes another image.
+image=@SHORT@-linux-${platform#*/}:$(shasum -a 256 <<<"$recipe" | cut -c1-12)
+if ! docker image inspect "$image" >/dev/null 2>&1; then
+  echo "linux.sh: making the Linux to run in, once: a minute or two" >&2
+  docker build --quiet --platform "$platform" --tag "$image" - <<<"$recipe" >&2
+fi
+exec docker run --rm --init --platform "$platform" --user "$(id -u):$(id -g)" \
+  --env HOME=/tmp --volume "$root:$root" --workdir "$PWD" "$image" \
+  xvfb-run -a "$@"

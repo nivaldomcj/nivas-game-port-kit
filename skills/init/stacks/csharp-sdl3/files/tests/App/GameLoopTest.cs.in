@@ -1,0 +1,121 @@
+using @NAME@.App;
+using @NAME@.Rules;
+
+namespace @NAME@.Tests.App;
+
+/// <summary>The game without a window: SDL draws it in memory.</summary>
+public sealed class GameLoopTest : IDisposable
+{
+    private const long StepLength = Step.Nanoseconds;
+    private static readonly Color Mark = new(255, 0, 255);
+    private static readonly Color Black = new(0, 0, 0);
+
+    private readonly GameLoop game = new(SoundDevice.None());
+    private readonly Canvas canvas = Canvas.InMemory();
+
+    public void Dispose() => canvas.Dispose();
+
+    [Fact]
+    public void TheMarkerMovesWithEachStep()
+    {
+        Assert.Equal(0, MarkerAt());
+        game.Pass(StepLength - 1);
+        Assert.Equal(0, MarkerAt());
+        game.Pass(1);
+        Assert.Equal(TestPicture.MarkerStep, MarkerAt());
+        for (var i = 0; i < 9; i++)
+        {
+            game.Pass(StepLength);
+        }
+        Assert.Equal(10 * TestPicture.MarkerStep, MarkerAt());
+        Assert.Equal(10, game.Steps);
+    }
+
+    [Theory]
+    [InlineData(0, 255, 0, 0)]
+    [InlineData(1, 0, 255, 0)]
+    [InlineData(2, 0, 0, 255)]
+    [InlineData(3, 255, 255, 0)]
+    [InlineData(4, 200, 100, 50)]
+    [InlineData(5, 50, 100, 200)]
+    [InlineData(6, 128, 128, 128)]
+    [InlineData(7, 0, 0, 0)]
+    public void TheColorsAreTheOnesAskedFor(int bar, byte red, byte green, byte blue)
+    {
+        game.Draw(canvas);
+        Assert.Equal(new Color(red, green, blue), canvas.ColorAt(((2 * bar) + 1) * Canvas.Width / 16, Canvas.Height / 2));
+    }
+
+    [Theory]
+    [InlineData(100, 150)]
+    [InlineData(Canvas.Width - 5, 5)]
+    [InlineData(4, Canvas.Height - 5)]
+    public void AClickLandsWhereItWasMade(int x, int y)
+    {
+        game.Draw(canvas);
+        Assert.NotEqual(Mark, canvas.ColorAt(x, y));
+        game.Click(x, y);
+        game.Draw(canvas);
+        Assert.Equal(Mark, canvas.ColorAt(x, y));
+        Assert.NotEqual(Mark, canvas.ColorAt(x, (y + 20) % Canvas.Height));
+    }
+
+    [Theory]
+    [InlineData(1280, 960)] // the Mac's window, on a screen with twice the points
+    [InlineData(2622, 1206)] // an iPhone
+    [InlineData(2316, 1512)] // an iPad
+    [InlineData(1080, 2400)] // a phone held upright
+    public void ThePictureIsAsLargeAsFitsAndClicksFollow(int width, int height)
+    {
+        using var screen = Canvas.InMemory(width, height);
+        var scale = Math.Min(width / (double)Canvas.Width, height / (double)Canvas.Height);
+        var left = (width - (Canvas.Width * scale)) / 2;
+        var top = (height - (Canvas.Height * scale)) / 2;
+        var screenX = (float)(left + (100.5 * scale));
+        var screenY = (float)(top + (150.5 * scale));
+
+        var (x, y) = screen.PointAt(screenX, screenY);
+        Assert.Equal((100, 150), ((int)x, (int)y));
+        game.Click(x, y);
+        game.Draw(screen);
+        Assert.Equal(Mark, screen.ColorAt((int)screenX, (int)screenY));
+        // The picture's first and last colored points, and nothing beside them.
+        Assert.Equal(new Color(255, 0, 0), screen.ColorAt((int)Math.Ceiling(left), (int)Math.Ceiling(top)));
+        if (left >= 1)
+        {
+            Assert.Equal(Black, screen.ColorAt((int)left - 1, height / 2));
+        }
+        if (top >= 1)
+        {
+            Assert.Equal(Black, screen.ColorAt(width / 4, (int)top - 1));
+        }
+    }
+
+    [Theory]
+    [InlineData(-1, 100)]
+    [InlineData(Canvas.Width, 100)]
+    [InlineData(100, -0.5f)]
+    [InlineData(100, Canvas.Height)]
+    public void AClickBesideThePictureIsNone(float x, float y)
+    {
+        game.Click(x, y);
+        game.Draw(canvas);
+        foreach (var (seenX, seenY) in new[] { (0, 100), (Canvas.Width - 1, 100), (100, 0), (100, Canvas.Height - 1) })
+        {
+            Assert.NotEqual(Mark, canvas.ColorAt(seenX, seenY));
+        }
+    }
+
+    private int MarkerAt()
+    {
+        game.Draw(canvas);
+        for (var x = 0; x < Canvas.Width; x++)
+        {
+            if (canvas.ColorAt(x, TestPicture.MarkerY) == new Color(255, 255, 255))
+            {
+                return x;
+            }
+        }
+        return -1;
+    }
+}

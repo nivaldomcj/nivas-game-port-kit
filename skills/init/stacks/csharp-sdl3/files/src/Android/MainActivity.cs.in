@@ -1,0 +1,35 @@
+using Android.Content.PM;
+using Org.Libsdl.App;
+
+namespace @NAME@.Android;
+
+/// <summary>Android's side of the app: SDL's own, which calls our part on a thread for it.</summary>
+[Activity(
+    Label = "@NAME@",
+    MainLauncher = true,
+    Exported = true,
+    LaunchMode = LaunchMode.SingleInstance,
+    ScreenOrientation = ScreenOrientation.SensorLandscape,
+    // What Android would otherwise start the app anew for.
+    ConfigurationChanges = ConfigChanges.Orientation
+        | ConfigChanges.ScreenSize
+        | ConfigChanges.SmallestScreenSize
+        | ConfigChanges.ScreenLayout
+        | ConfigChanges.Density
+        | ConfigChanges.FontScale
+        | ConfigChanges.FontWeightAdjustment
+        | ConfigChanges.GrammaticalGender
+        | ConfigChanges.Keyboard
+        | ConfigChanges.KeyboardHidden
+        | ConfigChanges.LayoutDirection
+        | ConfigChanges.Locale
+        | ConfigChanges.Navigation
+        | ConfigChanges.UiMode
+)]
+public sealed class MainActivity : SDLActivity
+{
+    protected override string[] GetLibraries() => ["SDL3"];
+
+    // By its whole name, because an activity has a Window of its own.
+    protected override void Main() => @NAME@.App.Window.Run(@NAME@.App.WindowKind.Phone);
+}

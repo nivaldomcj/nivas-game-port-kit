@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# Builds the game into build/, on a Mac for every system, elsewhere for the
+# system itself and those that need no Mac.
+#
+#   scripts/build.sh                   for this system
+#   scripts/build.sh macos | windows | linux
+#   LINUX_ARCH=arm64 scripts/build.sh linux   for ARM instead of Intel
+#
+# build/@TITLE@.app, build/windows/ and build/linux/.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+# shellcheck source=scripts/stack.sh
+source scripts/stack.sh
+
+usage() {
+  echo "usage: $0 [macos | windows | linux]" >&2
+  exit 2
+}
+
+(($# <= 1)) || usage
+case ${1:-$(uname)} in
+  macos | Darwin) system=macos ;;
+  windows | MINGW* | MSYS*) system=windows ;;
+  linux | Linux) system=linux ;;
+  *) usage ;;
+esac
+
+# The program knows its title. A slash in it is a colon in a file's name.
+title=$(sed -n 's/.*const string Title = "\(.*\)";$/\1/p' src/App/Window.cs)
+version=$(sed -n 's/.*<Version>\(.*\)<.*/\1/p' Directory.Build.props)
+if [[ -z $title || -z $version ]]; then
+  echo "build.sh: no title in Window.cs or no version in Directory.Build.props" >&2
+  exit 1
+fi
+
+publish() {
+  build src/Desktop -t:Publish -c Release -r "$1" -p:PublishDir="$PWD/$2/"
+}
+
+# What macOS wants to know of an app. The names come from here, not from the
+# folder's: a colon in a file's name is a slash in the Finder.
+infoPlist() {
+  local name
+  name=$(sed 's/&/\&amp;/g; s/</\&lt;/g' <<<"$title")
+  cat <<END
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDisplayName</key><string>$name</string>
+  <key>CFBundleExecutable</key><string>@SHORT@</string>
+  <key>CFBundleIdentifier</key><string>@ID_PREFIX@.@SHORT@</string>
+  <key>CFBundleName</key><string>$name</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>$version</string>
+  <key>CFBundleVersion</key><string>$version</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.games</string>
+  <key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>
+END
+}
+
+# All is made in a folder of its own and takes the old one's place only when it
+# is whole: a build that fails leaves the last one that worked.
+mkdir -p build
+new=$(mktemp -d build/new-XXXXXX)
+trap 'rm -rf "$new"' EXIT
+case $system in
+  macos)
+    result="build/${title//\//:}.app" program=
+    publish "osx-$(uname -m | sed s/x86_64/x64/)" "$new/it/Contents/MacOS"
+    infoPlist >"$new/it/Contents/Info.plist"
+    # A signature of no one: enough for the Mac that built it.
+    if ! said=$(codesign --force --deep --sign - "$new/it" 2>&1); then
+      echo "$said" >&2
+      exit 1
+    fi
+    codesign --verify --strict --deep "$new/it"
+    rm -rf "$result"
+    mv "$new/it" "$result"
+    ;;
+  windows | linux)
+    if [[ $system == windows ]]; then
+      result=build/windows program=/@SHORT@.exe
+      publish win-x64 "$new/it"
+    else
+      result=build/linux program=/@SHORT@
+      publish "linux-$(linuxArch)" "$new/it"
+    fi
+    # What lies beside the program, such as saved games, stays.
+    mkdir -p "$result"
+    mv -f "$new/it"/* "$result/"
+    ;;
+esac
+echo "$result$program"

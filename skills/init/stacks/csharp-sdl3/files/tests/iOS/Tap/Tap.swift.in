@@ -1,0 +1,31 @@
+import XCTest
+
+/// A finger on the game in a simulator, for scripts/phones.sh: TAP_X and TAP_Y are a point of the game's
+/// picture, which is WIDTH x HEIGHT points large. Then the app is left and opened again, as a player would.
+final class Tap: XCTestCase {
+  func testTap() throws {
+    let given = ProcessInfo.processInfo.environment
+    let x = try XCTUnwrap(Double(given["TAP_X"] ?? ""))
+    let y = try XCTUnwrap(Double(given["TAP_Y"] ?? ""))
+    let width = try XCTUnwrap(Double(given["WIDTH"] ?? ""))
+    let height = try XCTUnwrap(Double(given["HEIGHT"] ?? ""))
+    XCUIDevice.shared.orientation = .landscapeLeft
+    let app = XCUIApplication(bundleIdentifier: "@ID_PREFIX@.@SHORT@")
+    app.activate()
+    XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20))
+    sleep(1)
+    let size = app.frame.size
+    XCTAssertGreaterThan(size.width, size.height)
+    let scale = min(size.width / width, size.height / height)
+    let point = CGVector(
+      dx: (size.width - width * scale) / 2 + (x + 0.5) * scale,
+      dy: (size.height - height * scale) / 2 + (y + 0.5) * scale)
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(point).tap()
+    sleep(1)
+    XCUIDevice.shared.press(.home)
+    sleep(2)
+    XCTAssertNotEqual(app.state, .notRunning)
+    app.activate()
+    XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20))
+  }
+}

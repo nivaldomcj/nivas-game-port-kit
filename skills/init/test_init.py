@@ -280,6 +280,36 @@ class InitTest(unittest.TestCase):
             (self.port / "scripts/build.sh").read_text(encoding="utf-8"),
         )
 
+    def test_the_csharp_stack_is_filled_in_too(self) -> None:
+        self.check_works(*USUAL)
+        said = self.check_works(
+            "--stack=csharp-sdl3", "--id-prefix=org.somebody"
+        )
+        self.assertNotIn("KEPT", said)
+        self.check_all_filled_in()
+        for name in (
+            "AGENTS.md",
+            "THIRD-PARTY-LICENSES.md",
+            "docs/dev.md",
+            "pyproject.toml",
+        ):
+            text = (self.port / name).read_text(encoding="utf-8")
+            self.assertNotIn("port:stack", text, name)
+        for name in files_of(self.port):
+            if name.endswith((".cs", ".csproj", ".swift", ".plist")):
+                self.assertRegex(name, r"^(src|tests|tools)/")
+        # The systems tell programs apart by these: all have to be the same.
+        for name in (
+            "scripts/build.sh",
+            "scripts/phones.sh",
+            "src/iOS/iOS.csproj",
+            "src/Android/Android.csproj",
+            "tests/iOS/Tap/Tap.swift",
+        ):
+            text = (self.port / name).read_text(encoding="utf-8")
+            self.assertIn("org.somebody.tg", text, name)
+            self.assertNotIn("com.example", text, name)
+
     def test_the_programs_identifier_is_the_players_own(self) -> None:
         self.check_works(*USUAL)
         for wrong in ("Com.Somebody", "com.some-body", "com..somebody", ""):
@@ -298,7 +328,7 @@ class InitTest(unittest.TestCase):
         self.assertIn('"com.example.tg"', title.read_text(encoding="utf-8"))
 
     def test_the_scripts_can_be_started(self) -> None:
-        for stack in ("cpp-sdl3", "go-ebitengine"):
+        for stack in ("cpp-sdl3", "go-ebitengine", "csharp-sdl3"):
             with self.subTest(stack):
                 self.port = self.home / stack
                 self.check_works(*USUAL)

@@ -32,7 +32,18 @@ func TestAStalledFrameRunsAtMostTheTickCap(t *testing.T) {
 }
 ```
 
-The other examples are in C++; what they show holds in Go as well.
+And in C#, in a class with the name of what it tests:
+
+```csharp
+[Fact]
+public void AStalledFrameRunsAtMostTheTickCap()
+{
+    var timestep = new FixedTimestep(TimeSpan.FromMilliseconds(10), mostTicks: 5);
+    Assert.Equal(5, timestep.Advance(TimeSpan.FromSeconds(2)));
+}
+```
+
+The other examples are in C++; what they show holds in Go and C# as well.
 
 ## Bad Tests
 
@@ -50,7 +61,7 @@ TEST_CASE("Advance stores the remainder in pending") {
 Red flags:
 
 - Mocking internal collaborators
-- Testing private members (in C++ friend test classes and `#define private public`; in Go a test inside the package that reaches for unexported fields where the exported functions would do)
+- Testing private members (in C++ friend test classes and `#define private public`; in Go a test inside the package that reaches for unexported fields where the exported functions would do; in C# reflection, or `InternalsVisibleTo` for more than a seam)
 - Asserting on call counts/order
 - Test breaks when refactoring without behavior change
 - Test name describes HOW not WHAT

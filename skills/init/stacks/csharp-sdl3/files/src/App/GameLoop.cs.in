@@ -1,0 +1,41 @@
+namespace @NAME@.App;
+
+/// <summary>
+/// The game apart from its window: time and clicks come in, pictures go out. A test gives it both, and so it goes
+/// the same way every time.
+/// </summary>
+public sealed class GameLoop(SoundDevice sound)
+{
+    private readonly StepClock clock = new();
+    private readonly TestPicture picture = new();
+
+    /// <summary>How many steps the game has made.</summary>
+    public long Steps { get; private set; }
+
+    /// <summary>Lets time pass, in nanoseconds.</summary>
+    public void Pass(long nanoseconds)
+    {
+        for (var steps = clock.Pass(nanoseconds); steps > 0; steps--)
+        {
+            picture.Step();
+            Steps++;
+        }
+    }
+
+    /// <summary>A click or a tap at a point of the game's picture. What lies beside the picture is nowhere.</summary>
+    public void Click(float x, float y)
+    {
+        if (x is >= 0 and < Canvas.Width && y is >= 0 and < Canvas.Height)
+        {
+            picture.Click((int)x, (int)y);
+            sound.Play(TestTone.Samples);
+        }
+    }
+
+    /// <summary>Draws the picture of this moment, without showing it yet.</summary>
+    public void Draw(Canvas canvas)
+    {
+        canvas.Clear();
+        picture.Draw(canvas);
+    }
+}

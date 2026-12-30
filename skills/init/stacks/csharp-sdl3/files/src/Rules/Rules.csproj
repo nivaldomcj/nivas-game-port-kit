@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The game's rules and state. They need nothing else, neither SDL nor files. -->
+  <PropertyGroup>
+    <!-- A number that grows too large is a mistake, unless the code says unchecked. -->
+    <CheckForOverflowUnderflow>true</CheckForOverflowUnderflow>
+  </PropertyGroup>
+</Project>

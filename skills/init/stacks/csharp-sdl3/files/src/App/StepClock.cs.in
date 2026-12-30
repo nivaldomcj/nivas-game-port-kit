@@ -1,0 +1,24 @@
+using @NAME@.Rules;
+
+namespace @NAME@.App;
+
+/// <summary>Turns the time that passes into the game's steps. It counts whole nanoseconds, as SDL does.</summary>
+public sealed class StepClock
+{
+    /// <summary>
+    /// A computer that was asleep, or a phone that showed another app, doesn't make up for what it missed. Only
+    /// a short hitch is made up for.
+    /// </summary>
+    public const int MostAtOnce = 3;
+
+    private long rest;
+
+    /// <summary>How many steps are due after this much more time.</summary>
+    public int Pass(long nanoseconds)
+    {
+        rest += nanoseconds;
+        var due = rest / Step.Nanoseconds;
+        rest %= Step.Nanoseconds;
+        return (int)Math.Min(due, MostAtOnce);
+    }
+}

@@ -1,0 +1,24 @@
+using @NAME@.Tests.App;
+using Xunit.Runner.InProc.SystemConsole;
+
+namespace @NAME@.Tests;
+
+internal static class Program
+{
+    /// <summary>What starts this program as the one with the window, for <see cref="WindowTest"/>.</summary>
+    public const string WithWindow = "--window";
+
+    private static async Task<int> Main(string[] args)
+    {
+        if (args is [WithWindow])
+        {
+            WindowTest.Play();
+            return 0;
+        }
+        if (args is ["--screen", var file, .. var point])
+        {
+            return PhoneScreen.Look(file, point);
+        }
+        return await ConsoleRunner.Run(args);
+    }
+}

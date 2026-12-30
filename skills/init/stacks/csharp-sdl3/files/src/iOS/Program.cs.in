@@ -1,0 +1,28 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using @NAME@.App;
+using static SDL.SDL3;
+
+namespace @NAME@.iOS;
+
+internal static unsafe class Program
+{
+    private static int Main()
+    {
+        // .NET can't start without its library for iOS. What nobody uses is cut away from the app, so it is used here.
+        GC.KeepAlive(typeof(UIKit.UIApplication));
+        // Inside the app SDL lies in a framework of its own.
+        NativeLibrary.SetDllImportResolver(typeof(SDL.SDL3).Assembly, (_, assembly, path) =>
+            NativeLibrary.Load("@rpath/SDL3.framework/SDL3", assembly, path)
+        );
+        // iOS wants to lead: SDL starts the app with it, and it calls our part.
+        return SDL_RunApp(0, null, &Play, 0);
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int Play(int count, byte** arguments)
+    {
+        Window.Run(WindowKind.Phone);
+        return 0;
+    }
+}

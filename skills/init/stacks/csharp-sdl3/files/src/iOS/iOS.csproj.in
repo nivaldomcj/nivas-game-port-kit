@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The app for iPhone and iPad. Only as a release: without that .NET 11 reads the code line by line there, 45 times slower. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0-ios</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>@SHORT@</AssemblyName>
+    <SupportedOSPlatformVersion>17.0</SupportedOSPlatformVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Without what nobody uses, in the simulator as on a real one, where it could fail unseen. -->
+    <MtouchLink>SdkOnly</MtouchLink>
+    <ApplicationId>@ID_PREFIX@.@SHORT@</ApplicationId>
+    <ApplicationTitle>@NAME@</ApplicationTitle>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ppy.SDL3-CS" />
+    <ProjectReference Include="../App/App.csproj" />
+  </ItemGroup>
+</Project>

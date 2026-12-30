@@ -1,0 +1,10 @@
+<Project>
+  <!-- All packages with their exact versions. No lock files: they would also hold .NET's own, and refuse its updates. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="ppy.SDL3-CS" Version="2026.1217.0" />
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
+  </ItemGroup>
+</Project>

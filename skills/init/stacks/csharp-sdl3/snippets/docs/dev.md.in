@@ -1,0 +1,32 @@
+You need [.NET 11](https://dot.net) (Homebrew: `dotnet`). `scripts/setup.sh` then also installs .NET's tools for phones (about 6 GB, in `~/.dotnet` with Homebrew's .NET) and the packages; run it again after an update of Xcode. `global.json` names .NET's version and that of the phone tools: newer patches of .NET are taken as they come, another set of phone tools only when its number is changed there. Each set is made for one version of Xcode, and the script says so when yours is another. Nothing builds without the set, not even for the computer itself.
+
+For iPhone and iPad you need a Mac with Xcode. For Android you need Java 21 (Homebrew: `openjdk@21`) and Google's tools with platform 37.0 and build-tools 36.0.0, where `ANDROID_HOME` says or behind the link `.cache/android-sdk`; for the virtual phones also its emulator, platform-tools and the plain images (`default`, `arm64-v8a`) of Android 10 and 17.2.
+
+**A port that never goes to phones** needs none of this: delete the line `workloadVersion` in `global.json` (and the comma before it), `src/iOS`, `src/Android`, `tests/iOS`, `tests/App/PhoneScreen.cs` with its part in `tests/Program.cs`, and `scripts/phones.sh`.
+
+```sh
+scripts/build.sh            # for this system
+scripts/build.sh windows    # or macos, linux
+```
+
+This makes `build/@TITLE@.app`, and for the others the folders `build/windows` and `build/linux`: one file with .NET inside, and SDL beside it. On a Mac all three can be built. So far the game shows colored bars, a marker that moves with each step, and a mark and a tone for a click.
+
+While working:
+
+```sh
+dotnet run --project src/Desktop                      # the game
+dotnet run --project tests                            # all tests
+dotnet run --project tests -- -class '*GameLoopTest'  # some of them
+```
+
+`scripts/format.sh` formats the source as the checks want it. Never run `dotnet csharpier format .` on a folder that isn't ours: it rewrites every XML file it finds.
+
+The full check builds the programs for all systems and runs the tests on this computer, in Wine (Homebrew: `wine-stable`) and in Linux containers with both processors (Docker), and names in its last line what it couldn't run. The game on phones is never part of it, because that takes two minutes: `scripts/phones.sh` starts an iPhone, an iPad and two Android phones that aren't real, installs the app, taps, leaves the app, comes back, and looks at the screen. It needs a computer with an ARM processor, and for iPhone and iPad a Mac. Run it before a task is closed that changes what is drawn, clicked or heard.
+
+Phones only as a release (`-c Release`): without it .NET 11 reads the code line by line on an iPhone, 45 times slower in a trial. The app for a real iPhone isn't signed: that takes an account with Apple.
+
+Tests are xUnit's, in `tests/`, with the folders and names of what they test. They run one after the other, because SDL is one for the whole program. What is seen and clicked is tested without a window: `GameLoop` gets time and clicks, and draws on a `Canvas.InMemory`, whose points are read. `WindowTest` plays the real window, hidden, in a process of its own, because macOS gives a window only to the main thread. SDL's driver `disk` writes what is heard into a file, on every system.
+
+On Linux without a screen the tests need `xvfb-run`. A player there needs `libstdc++6` and a desktop with X11 or Wayland and OpenGL or Vulkan; SDL looks for the rest by itself. On Windows the program has no console: what it writes there is lost.
+
+A new package gets its version in `Directory.Packages.props` and its license in `THIRD-PARTY-LICENSES.md`, under a heading with its name and version: the full check compares them.

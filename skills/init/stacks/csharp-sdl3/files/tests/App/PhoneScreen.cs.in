@@ -1,0 +1,71 @@
+using System.Globalization;
+using @NAME@.App;
+using static SDL.SDL3;
+
+namespace @NAME@.Tests.App;
+
+/// <summary>Looks at a picture of a phone's screen, for scripts/phones.sh.</summary>
+internal static unsafe class PhoneScreen
+{
+    /// <summary>
+    /// Whether the test picture fills the screen as it should. With a point of the game's picture also whether
+    /// the mark is there. Prints where the marker is, which moves with time.
+    /// </summary>
+    public static int Look(string file, string[] point)
+    {
+        var screen = SDL_LoadPNG(file);
+        if (screen == null)
+        {
+            Console.Error.WriteLine($"{file}: {SDL_GetError()}");
+            return 1;
+        }
+        var scale = Math.Min(screen->w / (double)Canvas.Width, screen->h / (double)Canvas.Height);
+        var wrong = new List<string>();
+        void Expect(int x, int y, Color color)
+        {
+            var seen = At(x, y);
+            if (!IsNear(seen, color))
+            {
+                wrong.Add($"at {x} {y} is {seen}, not {color}");
+            }
+        }
+        Color At(int x, int y)
+        {
+            byte red;
+            byte green;
+            byte blue;
+            byte alpha;
+            var screenX = (int)(((screen->w - (Canvas.Width * scale)) / 2) + ((x + 0.5) * scale));
+            var screenY = (int)(((screen->h - (Canvas.Height * scale)) / 2) + ((y + 0.5) * scale));
+            return SDL_ReadSurfacePixel(screen, screenX, screenY, &red, &green, &blue, &alpha)
+                ? new Color(red, green, blue)
+                : throw new InvalidOperationException(SDL_GetError());
+        }
+
+        Expect(1, 1, new Color(255, 0, 0));
+        Expect(Canvas.Width * 3 / 16, Canvas.Height / 2, new Color(0, 255, 0));
+        Expect(Canvas.Width * 9 / 16, Canvas.Height / 2, new Color(200, 100, 50));
+        Expect(Canvas.Width * 13 / 16, TestPicture.BarHeight - 1, new Color(128, 128, 128));
+        Expect(Canvas.Width / 2, Canvas.Height - 2, new Color(0, 0, 0));
+        if (point is [var x, var y])
+        {
+            Expect(
+                int.Parse(x, CultureInfo.InvariantCulture),
+                int.Parse(y, CultureInfo.InvariantCulture),
+                new(255, 0, 255)
+            );
+        }
+        var marker = Enumerable.Range(0, Canvas.Width).FirstOrDefault(x => IsNear(At(x, TestPicture.MarkerY), new(255, 255, 255)), -1);
+        Console.WriteLine($"{screen->w}x{screen->h}, marker at {marker}");
+        foreach (var line in wrong)
+        {
+            Console.Error.WriteLine(line);
+        }
+        SDL_DestroySurface(screen);
+        return wrong.Count == 0 && marker >= 0 ? 0 : 1;
+    }
+
+    // A phone's picture can be stored for another screen than sRGB.
+    private static bool IsNear(Color a, Color b) =>
+        Math.Abs(a.Red - b.Red) + Math.Abs(a.Green - b.Green) + Math.Abs(a.Blue - b.Blue) < 100;
+}

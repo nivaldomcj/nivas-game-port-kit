@@ -1,0 +1,14 @@
+using @NAME@.Pure;
+
+// Pure <@NAME@.Rules.dll>: ends with 1 when the rules do something they mustn't.
+if (args is not [var file])
+{
+    Console.Error.WriteLine("usage: Pure <the rules' assembly>");
+    return 2;
+}
+var complaints = PurityCheck.Of(file);
+foreach (var complaint in complaints)
+{
+    Console.Error.WriteLine($"pure: {complaint}");
+}
+return complaints.Count == 0 ? 0 : 1;

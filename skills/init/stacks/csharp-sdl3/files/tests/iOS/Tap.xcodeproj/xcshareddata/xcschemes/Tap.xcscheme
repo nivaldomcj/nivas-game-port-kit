@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Scheme version="1.7"><BuildAction><BuildActionEntries><BuildActionEntry buildForTesting="YES"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="A00000000000000000000005" BuildableName="Tap.xctest" BlueprintName="Tap" ReferencedContainer="container:Tap.xcodeproj"/></BuildActionEntry></BuildActionEntries></BuildAction>
+<TestAction buildConfiguration="Debug"><Testables><TestableReference skipped="NO"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="A00000000000000000000005" BuildableName="Tap.xctest" BlueprintName="Tap" ReferencedContainer="container:Tap.xcodeproj"/></TestableReference></Testables></TestAction></Scheme>

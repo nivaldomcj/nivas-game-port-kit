@@ -1,0 +1,339 @@
+using System.Collections.Immutable;
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+
+namespace @NAME@.Pure;
+
+/// <summary>
+/// Reads the compiled rules, where every use of .NET stands by its full name, however it was written in the
+/// source: decimals, what isn't <see cref="Allowed"/>, and numbers kept outside of the game's state.
+/// </summary>
+public sealed class PurityCheck : IDisposable
+{
+    private static readonly Dictionary<int, OpCode> OpCodes = typeof(OpCodes)
+        .GetFields(BindingFlags.Public | BindingFlags.Static)
+        .Select(field => (OpCode)field.GetValue(null)!)
+        .ToDictionary(code => (int)(ushort)code.Value);
+
+    private readonly PEReader file;
+    private readonly MetadataReader reader;
+    private readonly MetadataReaderProvider? lines;
+    private readonly SortedSet<string> complaints = new(StringComparer.Ordinal);
+
+    private PurityCheck(string path)
+    {
+        file = new PEReader(File.OpenRead(path));
+        reader = file.GetMetadataReader();
+        file.TryOpenAssociatedPortablePdb(
+            path,
+            name => File.Exists(name) ? File.OpenRead(name) : null,
+            out lines,
+            out _
+        );
+    }
+
+    /// <summary>
+    /// What is wrong in an assembly, one line each. With <paramref name="onlyIn"/> only in the types whose name
+    /// begins so.
+    /// </summary>
+    public static IReadOnlyCollection<string> Of(string path, string onlyIn = "")
+    {
+        using var check = new PurityCheck(path);
+        foreach (var handle in check.reader.TypeDefinitions)
+        {
+            var name = check.NameOf(handle);
+            // The compiler keeps its own helpers there, which nobody can write into.
+            if (name.StartsWith(onlyIn, StringComparison.Ordinal) && !name.Contains("<PrivateImplementationDetails>"))
+            {
+                check.Look(check.reader.GetTypeDefinition(handle), name);
+            }
+        }
+        return check.complaints;
+    }
+
+    public void Dispose()
+    {
+        lines?.Dispose();
+        file.Dispose();
+    }
+
+    private void Look(TypeDefinition type, string name)
+    {
+        Use(type.BaseType, name);
+        foreach (var handle in type.GetInterfaceImplementations())
+        {
+            Use(reader.GetInterfaceImplementation(handle).Interface, name);
+        }
+        foreach (var handle in type.GetFields())
+        {
+            var field = reader.GetFieldDefinition(handle);
+            var fieldName = reader.GetString(field.Name);
+            // A property's own field is called <Name>k__BackingField.
+            var where = $"{name}.{fieldName.Replace("<", "").Replace(">k__BackingField", "")}";
+            var kind = field.DecodeSignature(new Names(this, where), null);
+            // The compiler keeps functions there that it makes only once, under names with an empty <>.
+            var isOurs = !$"{name}{fieldName}".Contains("<>", StringComparison.Ordinal);
+            if (
+                !isOurs
+                || !field.Attributes.HasFlag(FieldAttributes.Static)
+                || field.Attributes.HasFlag(FieldAttributes.Literal)
+            )
+            {
+                continue;
+            }
+            if (!field.Attributes.HasFlag(FieldAttributes.InitOnly))
+            {
+                complaints.Add($"{where}: a static field that can change isn't part of the game's state");
+            }
+            else if (Allowed.CanChange(kind))
+            {
+                complaints.Add(
+                    $"{where}: a static list that can change isn't part of the game's state (for what stays as it is: an array)"
+                );
+            }
+        }
+        foreach (var handle in type.GetMethods())
+        {
+            Look(handle, $"{name}.{reader.GetString(reader.GetMethodDefinition(handle).Name)}");
+        }
+    }
+
+    private void Look(MethodDefinitionHandle handle, string where)
+    {
+        var method = reader.GetMethodDefinition(handle);
+        // .NET itself makes the methods of a delegate. Only Invoke has what the source says.
+        var isDelegates = method.ImplAttributes.HasFlag(MethodImplAttributes.Runtime);
+        if (!isDelegates || where.EndsWith(".Invoke", StringComparison.Ordinal))
+        {
+            method.DecodeSignature(new Names(this, where), null);
+        }
+        if (isDelegates)
+        {
+            return;
+        }
+        if (method.RelativeVirtualAddress == 0)
+        {
+            if (!method.Attributes.HasFlag(MethodAttributes.Abstract))
+            {
+                complaints.Add($"{where}: isn't written in C#");
+            }
+            return;
+        }
+        var body = file.GetMethodBody(method.RelativeVirtualAddress);
+        if (!body.LocalSignature.IsNil)
+        {
+            reader.GetStandaloneSignature(body.LocalSignature).DecodeLocalSignature(new Names(this, where), null);
+        }
+        var code = body.GetILReader();
+        while (code.RemainingBytes > 0)
+        {
+            var offset = code.Offset;
+            int value = code.ReadByte();
+            if (value == 0xFE)
+            {
+                value = (value << 8) | code.ReadByte();
+            }
+            var instruction = OpCodes[value];
+            var place = $"{where}{LineOf(handle, offset)}";
+            // ldc.r4, conv.r8 and their like, but not ldind.ref.
+            if (instruction.Name!.Split('.') is [_, "r4" or "r8" or "r", ..])
+            {
+                complaints.Add($"{place}: counts in decimals ({instruction.Name})");
+            }
+            if (instruction.Name.Split('.') is ["conv", "i" or "u", ..] or ["conv", "ovf", "i" or "u", ..])
+            {
+                complaints.Add($"{place}: uses the computer's own size of numbers ({instruction.Name})");
+            }
+            Skip(ref code, instruction, place);
+        }
+    }
+
+    /// <summary>Goes on to the next instruction, looking at what this one names.</summary>
+    private void Skip(ref BlobReader code, OpCode instruction, string where)
+    {
+        switch (instruction.OperandType)
+        {
+            case OperandType.InlineNone:
+                break;
+            case OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar:
+                code.Offset += 1;
+                break;
+            case OperandType.InlineVar:
+                code.Offset += 2;
+                break;
+            case OperandType.InlineI8 or OperandType.InlineR:
+                code.Offset += 8;
+                break;
+            case OperandType.InlineSwitch:
+                var targets = code.ReadInt32();
+                code.Offset += 4 * targets;
+                break;
+            case OperandType.InlineField or OperandType.InlineMethod or OperandType.InlineTok or OperandType.InlineType:
+                Use(MetadataTokens.EntityHandle(code.ReadInt32()), where);
+                break;
+            default:
+                code.Offset += 4;
+                break;
+        }
+    }
+
+    private void Use(EntityHandle handle, string where)
+    {
+        if (handle.IsNil)
+        {
+            return;
+        }
+        var names = new Names(this, where);
+        switch (handle.Kind)
+        {
+            case HandleKind.TypeReference:
+                names.GetTypeFromReference(reader, (TypeReferenceHandle)handle, 0);
+                break;
+            case HandleKind.TypeSpecification:
+                reader.GetTypeSpecification((TypeSpecificationHandle)handle).DecodeSignature(names, null);
+                break;
+            case HandleKind.MethodSpecification:
+                var generic = reader.GetMethodSpecification((MethodSpecificationHandle)handle);
+                generic.DecodeSignature(names, null);
+                Use(generic.Method, where);
+                break;
+            case HandleKind.MemberReference:
+                var member = reader.GetMemberReference((MemberReferenceHandle)handle);
+                Use(member.Parent, where);
+                if (member.GetKind() == MemberReferenceKind.Field)
+                {
+                    member.DecodeFieldSignature(names, null);
+                }
+                else
+                {
+                    // What makes a delegate takes the address of a function, which the compiler puts there.
+                    var isDelegates =
+                        member.DecodeMethodSignature(new Names(this, null), null).ParameterTypes
+                        is ["System.Object", "System.IntPtr"];
+                    member.DecodeMethodSignature(isDelegates ? new Names(this, null) : names, null);
+                }
+                var (owner, name) = (OwnerOf(member), reader.GetString(member.Name));
+                // Without the line that follows the method's name.
+                if (Allowed.Type(owner) && !Allowed.Member(owner, name, where.Split(',')[0]))
+                {
+                    complaints.Add($"{where}: uses {owner}.{name}");
+                }
+                break;
+        }
+    }
+
+    private string OwnerOf(MemberReference member) =>
+        member.Parent.Kind switch
+        {
+            HandleKind.TypeReference => NameOf((TypeReferenceHandle)member.Parent),
+            HandleKind.TypeSpecification => reader
+                .GetTypeSpecification((TypeSpecificationHandle)member.Parent)
+                .DecodeSignature(new Names(this, null), null),
+            _ => "",
+        };
+
+    private string NameOf(TypeReferenceHandle handle)
+    {
+        var type = reader.GetTypeReference(handle);
+        var name = reader.GetString(type.Name);
+        return type.ResolutionScope.Kind == HandleKind.TypeReference
+            ? $"{NameOf((TypeReferenceHandle)type.ResolutionScope)}+{name}"
+            : $"{reader.GetString(type.Namespace)}.{name}";
+    }
+
+    private string NameOf(TypeDefinitionHandle handle)
+    {
+        var type = reader.GetTypeDefinition(handle);
+        var name = reader.GetString(type.Name);
+        return type.IsNested
+            ? $"{NameOf(type.GetDeclaringType())}+{name}"
+            : $"{reader.GetString(type.Namespace)}.{name}";
+    }
+
+    /// <summary>The line of the source, where the compiler wrote it down.</summary>
+    private string LineOf(MethodDefinitionHandle method, int offset)
+    {
+        if (lines is null)
+        {
+            return "";
+        }
+        var points = lines
+            .GetMetadataReader()
+            .GetMethodDebugInformation(method.ToDebugInformationHandle())
+            .GetSequencePoints();
+        var line = points.LastOrDefault(point => !point.IsHidden && point.Offset <= offset).StartLine;
+        return line == 0 ? "" : $", line {line}";
+    }
+
+    /// <summary>
+    /// Is told every type that stands in a signature, and gives back its name without what fills it. Without a
+    /// place it only names them.
+    /// </summary>
+    private sealed class Names(PurityCheck check, string? where) : ISignatureTypeProvider<string, object?>
+    {
+        public string GetPrimitiveType(PrimitiveTypeCode typeCode)
+        {
+            if (typeCode is PrimitiveTypeCode.Single or PrimitiveTypeCode.Double)
+            {
+                Refuse($"decimals ({typeCode})");
+            }
+            else if (!Allowed.Type($"System.{typeCode}"))
+            {
+                Refuse($"System.{typeCode}");
+            }
+            return $"System.{typeCode}";
+        }
+
+        public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind)
+        {
+            var name = check.NameOf(handle);
+            if (!Allowed.Type(name))
+            {
+                Refuse(name);
+            }
+            return name;
+        }
+
+        public string GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) =>
+            check.NameOf(handle);
+
+        public string GetTypeFromSpecification(
+            MetadataReader reader,
+            object? genericContext,
+            TypeSpecificationHandle handle,
+            byte rawTypeKind
+        ) => reader.GetTypeSpecification(handle).DecodeSignature(this, genericContext);
+
+        public string GetGenericInstantiation(string genericType, ImmutableArray<string> typeArguments) => genericType;
+
+        public string GetArrayType(string elementType, ArrayShape shape) => "System.Array";
+
+        public string GetSZArrayType(string elementType) => "System.Array";
+
+        public string GetByReferenceType(string elementType) => elementType;
+
+        public string GetPinnedType(string elementType) => elementType;
+
+        public string GetModifiedType(string modifier, string unmodifiedType, bool isRequired) => unmodifiedType;
+
+        public string GetGenericMethodParameter(object? genericContext, int index) => "";
+
+        public string GetGenericTypeParameter(object? genericContext, int index) => "";
+
+        public string GetPointerType(string elementType) => Refuse("a pointer");
+
+        public string GetFunctionPointerType(MethodSignature<string> signature) => Refuse("a pointer to a function");
+
+        private string Refuse(string what)
+        {
+            if (where is not null)
+            {
+                check.complaints.Add($"{where}: uses {what}");
+            }
+            return "";
+        }
+    }
+}

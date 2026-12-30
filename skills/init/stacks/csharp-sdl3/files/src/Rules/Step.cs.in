@@ -1,0 +1,10 @@
+namespace @NAME@.Rules;
+
+/// <summary>
+/// The game's unit of time. 40 ms are a guess: the original's own length has to be read in its code and measured.
+/// Nanoseconds, because few originals have a whole number of milliseconds: 60 steps a second are 16,666,667.
+/// </summary>
+public static class Step
+{
+    public const long Nanoseconds = 40_000_000;
+}

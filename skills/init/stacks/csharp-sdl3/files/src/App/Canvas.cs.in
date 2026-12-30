@@ -1,0 +1,140 @@
+using SDL;
+using static SDL.SDL3;
+
+namespace @NAME@.App;
+
+/// <summary>
+/// The game's picture in the size it is drawn for, which SDL makes as large as fits the window or the phone's
+/// screen, with black beside it. 640x480 is a guess: take the original's. The test picture,
+/// the tests and scripts/phones.sh follow from it. A test draws in memory instead and needs no window.
+/// </summary>
+public sealed unsafe class Canvas : IDisposable
+{
+    public const int Width = 640;
+    public const int Height = 480;
+
+    private readonly SDL_Renderer* renderer;
+    private readonly SDL_Surface* memory;
+
+    private Canvas(SDL_Renderer* renderer, SDL_Surface* memory)
+    {
+        this.renderer = renderer;
+        this.memory = memory;
+        try
+        {
+            Sdl.Must(renderer);
+            Present(SDL_RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_LETTERBOX);
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>What draws, as SDL calls it: "metal", "vulkan", "software".</summary>
+    public string Driver => SDL_GetRendererName(renderer) ?? "";
+
+    /// <summary>How many points the screen has for one of the picture's, in each direction.</summary>
+    public float Density
+    {
+        get
+        {
+            SDL_FRect place;
+            Sdl.Must(SDL_GetRenderLogicalPresentationRect(renderer, &place));
+            return place.w / Width;
+        }
+    }
+
+    internal static Canvas On(SDL_Window* window)
+    {
+        var renderer = SDL_CreateRenderer(window, (byte*)null);
+        var canvas = new Canvas(renderer, null);
+        // A picture for each one that the screen shows. Where that can't be had, the window looks after the pace.
+        SDL_SetRenderVSync(renderer, 1);
+        return canvas;
+    }
+
+    /// <summary>A canvas on a screen of this size that nobody sees, drawn by SDL itself.</summary>
+    public static Canvas InMemory(int width = Width, int height = Height)
+    {
+        var memory = Sdl.Must(SDL_CreateSurface(width, height, SDL_PixelFormat.SDL_PIXELFORMAT_XRGB8888));
+        return new Canvas(SDL_CreateSoftwareRenderer(memory), memory);
+    }
+
+    /// <summary>Begins a new picture.</summary>
+    public void Clear()
+    {
+        Use(default);
+        Sdl.Must(SDL_RenderClear(renderer));
+    }
+
+    public void Fill(int x, int y, int width, int height, Color color)
+    {
+        Use(color);
+        var place = new SDL_FRect
+        {
+            x = x,
+            y = y,
+            w = width,
+            h = height,
+        };
+        Sdl.Must(SDL_RenderFillRect(renderer, &place));
+    }
+
+    /// <summary>Shows the picture that was drawn.</summary>
+    public void Show() => Sdl.Must(SDL_RenderPresent(renderer));
+
+    /// <summary>The point of the game's picture at a point of the screen.</summary>
+    public (float X, float Y) PointAt(float screenX, float screenY)
+    {
+        float x;
+        float y;
+        Sdl.Must(SDL_RenderCoordinatesFromWindow(renderer, screenX, screenY, &x, &y));
+        return (x, y);
+    }
+
+    /// <summary>
+    /// What is drawn at a point of the screen, black beside the picture included. In a window only until the
+    /// picture is shown.
+    /// </summary>
+    public Color ColorAt(int screenX, int screenY)
+    {
+        var point = new SDL_Rect
+        {
+            x = screenX,
+            y = screenY,
+            w = 1,
+            h = 1,
+        };
+        // Otherwise SDL would count from the corner of the game's picture.
+        Present(SDL_RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_DISABLED);
+        var seen = Sdl.Must(SDL_RenderReadPixels(renderer, &point));
+        Present(SDL_RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_LETTERBOX);
+        try
+        {
+            byte red;
+            byte green;
+            byte blue;
+            byte alpha;
+            Sdl.Must(SDL_ReadSurfacePixel(seen, 0, 0, &red, &green, &blue, &alpha));
+            return new Color(red, green, blue);
+        }
+        finally
+        {
+            SDL_DestroySurface(seen);
+        }
+    }
+
+    public void Dispose()
+    {
+        SDL_DestroyRenderer(renderer);
+        SDL_DestroySurface(memory);
+    }
+
+    private void Present(SDL_RendererLogicalPresentation how) =>
+        Sdl.Must(SDL_SetRenderLogicalPresentation(renderer, Width, Height, how));
+
+    private void Use(Color color) =>
+        Sdl.Must(SDL_SetRenderDrawColor(renderer, color.Red, color.Green, color.Blue, SDL_ALPHA_OPAQUE));
+}
